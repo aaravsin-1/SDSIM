@@ -1,4 +1,14 @@
 import java.util.*;
+class Location
+{
+    double latitude;
+    double longitude;
+    Location(double l1,double l2)
+    {
+        latitude = l1;
+        longitude = l2;
+    }
+}
 
 class Request
 {
