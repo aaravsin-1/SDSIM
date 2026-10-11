@@ -24,7 +24,7 @@ class Clock
 {
     //The discerete event simulator to time events
     //the simulation starts sending requests at a specific time upon whoch the server handles this and adds to the global simulation time
-    
+
 }
 class Work
 {
