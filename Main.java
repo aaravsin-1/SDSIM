@@ -1,3 +1,14 @@
+/*
+Our main goal is to be an accurate simulation / simulation platform
+first to build an actual simulator for requests
+- functionality to be able to benchmark normal load balancing algorithms 
+- and then actually building a load balancer which is not only multi threaded but follows the parallex philisophy taking inspiration from hpx
+
+then we can provide extra functionality to allow people to create better simulations with a graphical interface 
+so they can work even more on better load balancing algorithms woth real server traffic , etc.
+
+*/
+
 import java.util.*;
 class Location
 {
