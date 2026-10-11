@@ -1,0 +1,6 @@
+what kind of requests should we create ?
+lets have a general request and then we can go deeper into differemt types like http get / post stuff for realism
+
+for now what all should we put into a request
+1) lets say a class Work, which has a dynamic amount of work which takes different amounts of time and thus causes that server to take up that much time
+2) a server can process one request at a time
