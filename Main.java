@@ -40,6 +40,7 @@ class Request
     int rid;
     int done;
     String query;
+    Location l;
     static int n_request= 0;
     Request(String q)
     {
