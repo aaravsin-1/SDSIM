@@ -20,6 +20,19 @@ class Location
         longitude = l2;
     }
 }
+class Clock
+{
+    //The discerete event simulator to time events
+    //the simulation starts sending requests at a specific time upon whoch the server handles this and adds to the global simulation time
+    
+}
+class Work
+{
+    //every request to be as accurate as possible for simulation 
+    //for now a request is assigned a random amount of work
+    //and the server based on the random amount of work takes that much time(discrete time) to solve that query and this time we haver to track
+    //for simulation purposes
+}
 
 class Request
 {
