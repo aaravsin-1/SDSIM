@@ -20,11 +20,84 @@ class Location
         longitude = l2;
     }
 }
+class Resolution
+{
+    String res;
+    Resolution(String r)
+    {
+        res = r;
+    }
+    double getRes()
+    {
+        double resolution = 0.000000001;;
+        switch(res)
+        {
+            case "NS":
+                resolution =  0.000000001;
+            break;
+            case "S":
+                resolution = 1;
+            case "MS":
+                resolution = 0.001;
+            case "US":
+                resolution = 0.000001;
+            default:
+                return 0.000000001;
+        }
+        return resolution;
+    }
+}
 class Clock
 {
     //The discerete event simulator to time events
     //the simulation starts sending requests at a specific time upon whoch the server handles this and adds to the global simulation time
+    int start;
+    int stop;
+    Resolution R;
+    //propogation dealy also when we get locations
+    Clock(int start,int stop,Resolution R)
+    {
+        this.start = start;
+        this.stop = stop;
+        this.R = R;
+    }
+}
+class Simulation
+{
+    int start;
+    int stop;
+    double res;
+    double time;
+    Simulation(Clock c)
+    {
+        start = c.start;
+        stop = c.stop;
+        res = c.R.getRes();
+        time = start;
+    }  
+    int run()
+    {
+        //run everything that needs to run at second 1, run everything that needs to run at second 1+res
+        for(int i = start;i<=stop;i++)
+        {
+            //allow server to get a request
+            //basically run a command so that a request is sent to the server and it processes it
+            //we need to make a decision will this be controlled by main if so then the simulation class needs all details of servers and requests
+            //or we make it simple and static where we run the code here only of main and in main we just run simulation
+            //personally best design is we keep it dynamic it gets details from the main code and just runs based on number of servers, load balancing algo, and thus requests
 
+            time +=res;
+            
+        }
+
+        this.end();
+        return 0;
+    }
+    void end()
+    {
+        System.out.println("elapsed time:"+time);
+        //end simultion
+    }
 }
 class Work
 {
@@ -37,6 +110,8 @@ class Work
 class Request
 {
     //define atributes of a request
+    //later on should take any type T so qury can be anything and also make it more relaistic so we can have a whole class as a type like http request...
+    
     int rid;
     int done;
     String query;
@@ -125,6 +200,9 @@ public class Main
     static Scanner s1 = new Scanner(System.in);
     public static void main(String args[])
     {
+        //allow reading requests from a specified text file
+
+
         Queue<Request> MessageQueue = new ArrayDeque<>();
         String message="";
         System.out.println("Input your message requests and input <stop> to stop:");
