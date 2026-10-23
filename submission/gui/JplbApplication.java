@@ -131,6 +131,7 @@ public class JplbApplication extends Application {
         Menu menuFile = new Menu("File");
         MenuItem itemSyncDb = new MenuItem("Sync All to SQLite");
         itemSyncDb.setOnAction(e -> {
+            topologyView.syncTopologyToDatabase();
             fleetView.loadServersFromDatabase();
             benchmarkView.loadRunsFromDatabase();
             grafanaView.loadTelemetryFromDatabase();

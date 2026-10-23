@@ -125,6 +125,7 @@ public class TopologyCanvasView extends BorderPane {
 
     private final ServerDAO serverDao = new ServerDAOImpl(DatabaseManager.getInstance());
     private final BenchmarkRunDAO runDao = new BenchmarkRunDAOImpl(DatabaseManager.getInstance());
+    private final TopologyDAO topologyDao = new TopologyDAOImpl(DatabaseManager.getInstance());
     private Consumer<SimulationStats> onSimulationCompleteCallback;
     private Consumer<String> loggerCallback;
     private Runnable onFleetModifiedCallback;
@@ -640,9 +641,9 @@ public class TopologyCanvasView extends BorderPane {
             return;
         }
 
-        inspectorTitle.setText("NODE: " + node.getName());
         btnConfigureSelected.setDisable(false);
         btnDeleteSelected.setDisable(false);
+
         boolean isServer = node.getType() == TopologyNode.NodeType.SERVER;
         btnStartNode.setDisable(!isServer);
         btnDrainNode.setDisable(!isServer);
@@ -650,17 +651,58 @@ public class TopologyCanvasView extends BorderPane {
 
         inspectorIdVal.setText(node.getId());
         inspectorNameVal.setText(node.getName());
-        inspectorTypeVal.setText(node.getType().name());
         inspectorRegionVal.setText(node.getLocation().name() + " (" + node.getLocation().awsRegionCode + ")");
-        inspectorIpVal.setText(node.getIpAddress() + ":" + node.getPort());
-        inspectorCoresVal.setText(node.getCores() + " vCPUs");
-        inspectorClockVal.setText(String.format("%.0f MHz", node.getClockSpeedMhz()));
-        inspectorRamVal.setText(String.format("%.0f GB", node.getRamGb()));
-        inspectorQueueVal.setText(node.getQueueLimit() + " reqs");
-        inspectorStatusVal.setText(node.getStatus());
-        inspectorCompletedVal.setText(String.valueOf(node.getTotalCompleted()));
-        inspectorDroppedVal.setText(String.valueOf(node.getTotalDropped()));
-        inspectorLoadBar.setProgress(node.getCurrentLoadPercent() / 100.0);
+
+        if (node.getType() == TopologyNode.NodeType.CLIENT) {
+            inspectorTitle.setText("CLIENT HOST: " + node.getName());
+            inspectorTypeVal.setText("Traffic Generator (Client Host)");
+            inspectorIpVal.setText(node.getIpAddress() + " [Public WAN IP]");
+            inspectorCoresVal.setText("N/A (Load Injector)");
+            inspectorClockVal.setText("N/A");
+            inspectorRamVal.setText("N/A");
+            inspectorQueueVal.setText("Simulated Traffic Stream");
+            inspectorStatusVal.setText("GENERATING");
+            inspectorCompletedVal.setText(String.valueOf(node.getTotalCompleted()));
+            inspectorDroppedVal.setText(String.valueOf(node.getTotalDropped()));
+            inspectorLoadBar.setProgress(0.0);
+        } else if (node.getType() == TopologyNode.NodeType.LOAD_BALANCER) {
+            inspectorTitle.setText("APPLIANCE: " + node.getName());
+            inspectorTypeVal.setText("Hardware Load Balancer (Barracuda 640)");
+            inspectorIpVal.setText(node.getIpAddress() + " [Virtual IP VIP]");
+            inspectorCoresVal.setText("16 vCPUs (Dual Xeon)");
+            inspectorClockVal.setText("3500 MHz Hardware ASIC");
+            inspectorRamVal.setText("64.0 GB ECC Buffered");
+            inspectorQueueVal.setText("20000 reqs [L4/L7 Buffer]");
+            inspectorStatusVal.setText("ONLINE");
+            inspectorCompletedVal.setText(String.valueOf(node.getTotalCompleted()));
+            inspectorDroppedVal.setText(String.valueOf(node.getTotalDropped()));
+            inspectorLoadBar.setProgress(0.15);
+        } else if (node.getType() == TopologyNode.NodeType.CLOUD_REGION) {
+            inspectorTitle.setText("GATEWAY: " + node.getName());
+            inspectorTypeVal.setText("Regional Cloud Gateway Router");
+            inspectorIpVal.setText(node.getIpAddress() + " [Gateway VIP]");
+            inspectorCoresVal.setText("N/A (Optical Fabric)");
+            inspectorClockVal.setText("N/A");
+            inspectorRamVal.setText("N/A");
+            inspectorQueueVal.setText("Unlimited Optical Routing");
+            inspectorStatusVal.setText("ROUTING");
+            inspectorCompletedVal.setText(String.valueOf(node.getTotalCompleted()));
+            inspectorDroppedVal.setText(String.valueOf(node.getTotalDropped()));
+            inspectorLoadBar.setProgress(0.0);
+        } else {
+            // Compute Server
+            inspectorTitle.setText("COMPUTE SERVER: " + node.getName());
+            inspectorTypeVal.setText("Backend Real Server");
+            inspectorIpVal.setText(node.getIpAddress() + ":" + node.getPort());
+            inspectorCoresVal.setText(node.getCores() + " vCPUs");
+            inspectorClockVal.setText(String.format("%.0f MHz", node.getClockSpeedMhz()));
+            inspectorRamVal.setText(String.format("%.0f GB", node.getRamGb()));
+            inspectorQueueVal.setText(node.getQueueLimit() + " reqs");
+            inspectorStatusVal.setText(node.getStatus());
+            inspectorCompletedVal.setText(String.valueOf(node.getTotalCompleted()));
+            inspectorDroppedVal.setText(String.valueOf(node.getTotalDropped()));
+            inspectorLoadBar.setProgress(node.getCurrentLoadPercent() / 100.0);
+        }
     }
 
     private void updateLinkInspector(Link link) {
@@ -689,10 +731,16 @@ public class TopologyCanvasView extends BorderPane {
     /**
      * Node Configuration Dialog for real hardware specs editing.
      */
+    /**
+     * Node Configuration Dialog for real hardware specs editing, tailored to node type.
+     */
     public void openNodeConfigurationDialog(TopologyNode node) {
         Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle("Configure Node: " + node.getName() + " (" + node.getId() + ")");
+        dialog.setTitle("Configure " + node.getType() + ": " + node.getName() + " (" + node.getId() + ")");
         dialog.setHeaderText("Hardware Configuration & Network Placement");
+        if (getScene() != null && getScene().getWindow() != null) {
+            dialog.initOwner(getScene().getWindow());
+        }
 
         GridPane grid = new GridPane();
         grid.setHgap(12);
@@ -705,93 +753,127 @@ public class TopologyCanvasView extends BorderPane {
         cbLocation.getItems().addAll(Location.values());
         cbLocation.setValue(node.getLocation());
 
-        ComboBox<String> cbPreset = new ComboBox<>();
-        cbPreset.getItems().addAll(
-                "Custom",
-                "General Purpose (8 vCPU, 32GB RAM, 3.2 GHz)",
-                "AWS c6i.4xlarge [Compute] (16 vCPU, 32GB RAM, 3.5 GHz)",
-                "AWS c7g.8xlarge [Compute] (32 vCPU, 64GB RAM, 3.0 GHz)",
-                "AWS m6i.4xlarge [Balanced] (16 vCPU, 64GB RAM, 3.5 GHz)",
-                "AWS r6i.8xlarge [High-Memory] (32 vCPU, 256GB RAM, 3.5 GHz)",
-                "Edge Blade (4 vCPU, 16GB RAM, 2.8 GHz)"
-        );
-        cbPreset.setValue("Custom");
+        TextField tfIp = new TextField(node.getIpAddress());
+        TextField tfPort = new TextField(String.valueOf(node.getPort()));
 
-        Spinner<Integer> spCores = new Spinner<>(1, 256, node.getCores());
+        Spinner<Integer> spCores = new Spinner<>(1, 256, Math.max(1, node.getCores()));
         TextField tfClock = new TextField(String.valueOf(node.getClockSpeedMhz()));
         TextField tfRam = new TextField(String.valueOf(node.getRamGb()));
         TextField tfQueue = new TextField(String.valueOf(node.getQueueLimit()));
-        TextField tfIp = new TextField(node.getIpAddress());
-        TextField tfPort = new TextField(String.valueOf(node.getPort()));
 
         ComboBox<String> cbStatus = new ComboBox<>();
         cbStatus.getItems().addAll("ACTIVE", "DRAINING", "OFFLINE");
         cbStatus.setValue(node.getStatus());
 
-        cbPreset.setOnAction(e -> {
-            String val = cbPreset.getValue();
-            if (val.contains("General")) {
-                spCores.getValueFactory().setValue(8);
-                tfClock.setText("3200");
-                tfRam.setText("32");
-                tfQueue.setText("1000");
-            } else if (val.contains("c6i.4xlarge")) {
-                spCores.getValueFactory().setValue(16);
-                tfClock.setText("3500");
-                tfRam.setText("32");
-                tfQueue.setText("2000");
-            } else if (val.contains("c7g.8xlarge")) {
-                spCores.getValueFactory().setValue(32);
-                tfClock.setText("3000");
-                tfRam.setText("64");
-                tfQueue.setText("5000");
-            } else if (val.contains("m6i.4xlarge")) {
-                spCores.getValueFactory().setValue(16);
-                tfClock.setText("3500");
-                tfRam.setText("64");
-                tfQueue.setText("2500");
-            } else if (val.contains("r6i.8xlarge")) {
-                spCores.getValueFactory().setValue(32);
-                tfClock.setText("3500");
-                tfRam.setText("256");
-                tfQueue.setText("8000");
-            } else if (val.contains("Edge Blade")) {
-                spCores.getValueFactory().setValue(4);
-                tfClock.setText("2800");
-                tfRam.setText("16");
-                tfQueue.setText("500");
-            }
-        });
+        if (node.getType() == TopologyNode.NodeType.CLIENT) {
+            dialog.setHeaderText("Client Host Traffic Generator Settings");
+            grid.add(new Label("Client Host Name:"), 0, 0);
+            grid.add(tfName, 1, 0);
+            grid.add(new Label("Geographic Origin (WAN Region):"), 0, 1);
+            grid.add(cbLocation, 1, 1);
+            grid.add(new Label("Public WAN IP Address:"), 0, 2);
+            grid.add(tfIp, 1, 2);
+            grid.add(new Label("Client Source Port:"), 0, 3);
+            grid.add(tfPort, 1, 3);
+        } else if (node.getType() == TopologyNode.NodeType.LOAD_BALANCER) {
+            dialog.setHeaderText("Hardware Load Balancer Appliance Specifications");
+            grid.add(new Label("Appliance Name:"), 0, 0);
+            grid.add(tfName, 1, 0);
+            grid.add(new Label("Datacenter Placement:"), 0, 1);
+            grid.add(cbLocation, 1, 1);
+            grid.add(new Label("Virtual IP (VIP):"), 0, 2);
+            grid.add(tfIp, 1, 2);
+            grid.add(new Label("Listening Port:"), 0, 3);
+            grid.add(tfPort, 1, 3);
+            grid.add(new Label("ASIC Packet Cores:"), 0, 4);
+            grid.add(spCores, 1, 4);
+            grid.add(new Label("ASIC Clock (MHz):"), 0, 5);
+            grid.add(tfClock, 1, 5);
+            grid.add(new Label("ECC RAM Buffer (GB):"), 0, 6);
+            grid.add(tfRam, 1, 6);
+            grid.add(new Label("L4/L7 Ingress Queue Limit:"), 0, 7);
+            grid.add(tfQueue, 1, 7);
+        } else if (node.getType() == TopologyNode.NodeType.CLOUD_REGION) {
+            dialog.setHeaderText("Cloud Gateway Router Settings");
+            grid.add(new Label("Gateway Name:"), 0, 0);
+            grid.add(tfName, 1, 0);
+            grid.add(new Label("Cloud Region:"), 0, 1);
+            grid.add(cbLocation, 1, 1);
+            grid.add(new Label("Gateway VIP:"), 0, 2);
+            grid.add(tfIp, 1, 2);
+            grid.add(new Label("Routing Port:"), 0, 3);
+            grid.add(tfPort, 1, 3);
+        } else {
+            // Compute Server
+            dialog.setHeaderText("Backend Real Server Hardware Configuration");
+            ComboBox<String> cbPreset = new ComboBox<>();
+            cbPreset.getItems().addAll(
+                    "Custom",
+                    "General Purpose (8 vCPU, 32GB RAM, 3.2 GHz)",
+                    "AWS c6i.4xlarge [Compute] (16 vCPU, 32GB RAM, 3.5 GHz)",
+                    "AWS c7g.8xlarge [Compute] (32 vCPU, 64GB RAM, 3.0 GHz)",
+                    "AWS m6i.4xlarge [Balanced] (16 vCPU, 64GB RAM, 3.5 GHz)",
+                    "AWS r6i.8xlarge [High-Memory] (32 vCPU, 256GB RAM, 3.5 GHz)",
+                    "Edge Blade (4 vCPU, 16GB RAM, 2.8 GHz)"
+            );
+            cbPreset.setValue("Custom");
 
-        grid.add(new Label("Node Name:"), 0, 0);
-        grid.add(tfName, 1, 0);
+            cbPreset.setOnAction(e -> {
+                String val = cbPreset.getValue();
+                if (val.contains("General")) {
+                    spCores.getValueFactory().setValue(8);
+                    tfClock.setText("3200");
+                    tfRam.setText("32");
+                    tfQueue.setText("1000");
+                } else if (val.contains("c6i.4xlarge")) {
+                    spCores.getValueFactory().setValue(16);
+                    tfClock.setText("3500");
+                    tfRam.setText("32");
+                    tfQueue.setText("2000");
+                } else if (val.contains("c7g.8xlarge")) {
+                    spCores.getValueFactory().setValue(32);
+                    tfClock.setText("3000");
+                    tfRam.setText("64");
+                    tfQueue.setText("5000");
+                } else if (val.contains("m6i.4xlarge")) {
+                    spCores.getValueFactory().setValue(16);
+                    tfClock.setText("3500");
+                    tfRam.setText("64");
+                    tfQueue.setText("2500");
+                } else if (val.contains("r6i.8xlarge")) {
+                    spCores.getValueFactory().setValue(32);
+                    tfClock.setText("3500");
+                    tfRam.setText("256");
+                    tfQueue.setText("8000");
+                } else if (val.contains("Edge Blade")) {
+                    spCores.getValueFactory().setValue(4);
+                    tfClock.setText("2800");
+                    tfRam.setText("16");
+                    tfQueue.setText("500");
+                }
+            });
 
-        grid.add(new Label("Hardware Preset:"), 0, 1);
-        grid.add(cbPreset, 1, 1);
-
-        grid.add(new Label("Geographic Location:"), 0, 2);
-        grid.add(cbLocation, 1, 2);
-
-        grid.add(new Label("vCPU Cores:"), 0, 3);
-        grid.add(spCores, 1, 3);
-
-        grid.add(new Label("Clock Speed (MHz):"), 0, 4);
-        grid.add(tfClock, 1, 4);
-
-        grid.add(new Label("RAM Capacity (GB):"), 0, 5);
-        grid.add(tfRam, 1, 5);
-
-        grid.add(new Label("Listen Queue Limit:"), 0, 6);
-        grid.add(tfQueue, 1, 6);
-
-        grid.add(new Label("IP Address:"), 0, 7);
-        grid.add(tfIp, 1, 7);
-
-        grid.add(new Label("Service Port:"), 0, 8);
-        grid.add(tfPort, 1, 8);
-
-        grid.add(new Label("Operational State:"), 0, 9);
-        grid.add(cbStatus, 1, 9);
+            grid.add(new Label("Server Node Name:"), 0, 0);
+            grid.add(tfName, 1, 0);
+            grid.add(new Label("Hardware Preset:"), 0, 1);
+            grid.add(cbPreset, 1, 1);
+            grid.add(new Label("Geographic Location:"), 0, 2);
+            grid.add(cbLocation, 1, 2);
+            grid.add(new Label("vCPU Cores:"), 0, 3);
+            grid.add(spCores, 1, 3);
+            grid.add(new Label("Clock Speed (MHz):"), 0, 4);
+            grid.add(tfClock, 1, 4);
+            grid.add(new Label("RAM Capacity (GB):"), 0, 5);
+            grid.add(tfRam, 1, 5);
+            grid.add(new Label("Listen Queue Limit:"), 0, 6);
+            grid.add(tfQueue, 1, 6);
+            grid.add(new Label("Private Service IP:"), 0, 7);
+            grid.add(tfIp, 1, 7);
+            grid.add(new Label("Service Port:"), 0, 8);
+            grid.add(tfPort, 1, 8);
+            grid.add(new Label("Operational State:"), 0, 9);
+            grid.add(cbStatus, 1, 9);
+        }
 
         dialog.getDialogPane().setContent(grid);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
@@ -803,13 +885,19 @@ public class TopologyCanvasView extends BorderPane {
                 if (!newName.isEmpty()) node.setName(newName);
 
                 node.setLocation(cbLocation.getValue());
-                node.setCores(spCores.getValue());
-                node.setClockSpeedMhz(Double.parseDouble(tfClock.getText().trim()));
-                node.setRamGb(Double.parseDouble(tfRam.getText().trim()));
-                node.setQueueLimit(Integer.parseInt(tfQueue.getText().trim()));
                 node.setIpAddress(tfIp.getText().trim());
                 node.setPort(Integer.parseInt(tfPort.getText().trim()));
-                node.setStatus(cbStatus.getValue());
+
+                if (node.getType() == TopologyNode.NodeType.SERVER || node.getType() == TopologyNode.NodeType.LOAD_BALANCER) {
+                    node.setCores(spCores.getValue());
+                    node.setClockSpeedMhz(Double.parseDouble(tfClock.getText().trim()));
+                    node.setRamGb(Double.parseDouble(tfRam.getText().trim()));
+                    node.setQueueLimit(Integer.parseInt(tfQueue.getText().trim()));
+                }
+
+                if (node.getType() == TopologyNode.NodeType.SERVER) {
+                    node.setStatus(cbStatus.getValue());
+                }
 
                 // Recalculate link latencies
                 for (Link link : links) {
@@ -818,13 +906,14 @@ public class TopologyCanvasView extends BorderPane {
                     }
                 }
 
-                autoSaveNodeToDb(node);
+                autoSaveTopology();
                 updateInspector(node);
                 render();
-                log("[CONFIG] Updated node " + node.getId() + " (" + node.getName() + ") - Cores=" + node.getCores() + ", RAM=" + node.getRamGb() + "GB, Loc=" + node.getLocation().name());
+                log("[CONFIG] Updated node " + node.getId() + " (" + node.getName() + ") - Type=" + node.getType() + ", IP=" + node.getIpAddress() + ", Loc=" + node.getLocation().name());
             } catch (Exception ex) {
                 Alert err = new Alert(Alert.AlertType.ERROR, "Invalid configuration values: " + ex.getMessage());
-                err.showAndWait();
+                if (getScene() != null && getScene().getWindow() != null) err.initOwner(getScene().getWindow());
+                err.show();
             }
         }
     }
@@ -963,23 +1052,27 @@ public class TopologyCanvasView extends BorderPane {
         log("[TOPOLOGY] Added Regional Cloud Gateway.");
     }
 
+    private void autoSaveTopology() {
+        try {
+            topologyDao.saveTopologyTransaction(nodes, links);
+            notifyFleetModified();
+        } catch (SQLException ex) {
+            log("[DB ERROR] Auto-save topology failed: " + ex.getMessage());
+        }
+    }
+
     private void deleteSelected() {
         if (selectedNode != null) {
             links.removeIf(l -> l.source == selectedNode || l.target == selectedNode);
             nodes.remove(selectedNode);
-            if (selectedNode.getType() == TopologyNode.NodeType.SERVER) {
-                try {
-                    serverDao.delete(selectedNode.getId());
-                    notifyFleetModified();
-                } catch (SQLException ignored) {
-                }
-            }
+            autoSaveTopology();
             log("[TOPOLOGY] Removed node " + selectedNode.getName());
             selectedNode = null;
             updateInspector(null);
             render();
         } else if (selectedLink != null) {
             links.remove(selectedLink);
+            autoSaveTopology();
             log("[TOPOLOGY] Removed link between " + selectedLink.source.getName() + " and " + selectedLink.target.getName());
             selectedLink = null;
             updateInspector(null);
@@ -988,19 +1081,7 @@ public class TopologyCanvasView extends BorderPane {
     }
 
     private void autoSaveNodeToDb(TopologyNode n) {
-        if (n.getType() == TopologyNode.NodeType.SERVER) {
-            try {
-                ServerEntity ent = new ServerEntity(n.getId(), n.getName(), n.getRegion(), n.getLocation().latitude, n.getLocation().longitude, n.getCores(), n.getRamGb(), n.getStatus());
-                if (serverDao.findById(n.getId()).isPresent()) {
-                    serverDao.update(ent);
-                } else {
-                    serverDao.insert(ent);
-                }
-                notifyFleetModified();
-            } catch (SQLException ex) {
-                log("[DB ERROR] Auto-save failed: " + ex.getMessage());
-            }
-        }
+        autoSaveTopology();
     }
 
     private void setupMouseInteractions() {
@@ -1361,54 +1442,81 @@ public class TopologyCanvasView extends BorderPane {
     }
 
     private void dispatchLiveRequests(int count) {
-        // Find LB and active servers
         TopologyNode lbNode = null;
         TopologyNode clientNode = null;
-        List<TopologyNode> serverNodes = new ArrayList<>();
 
         for (TopologyNode n : nodes) {
-            if (n.getType() == TopologyNode.NodeType.LOAD_BALANCER) lbNode = n;
-            else if (n.getType() == TopologyNode.NodeType.CLIENT) clientNode = n;
-            else if (n.getType() == TopologyNode.NodeType.SERVER) serverNodes.add(n);
+            if (n.getType() == TopologyNode.NodeType.LOAD_BALANCER && lbNode == null) lbNode = n;
+            else if (n.getType() == TopologyNode.NodeType.CLIENT && clientNode == null) clientNode = n;
         }
 
-        if (lbNode == null || serverNodes.isEmpty()) return;
+        if (lbNode == null) {
+            for (int i = 0; i < count; i++) {
+                liveTotalDispatched++;
+                liveTotalDropped++;
+            }
+            lblLiveMetrics.setText(String.format("LIVE: %.0f r/s | Dispatched: %,d | Completed: %,d | Drops: %,d [NO LOAD BALANCER]",
+                    sliderLiveRate.getValue(), liveTotalDispatched, liveTotalCompleted, liveTotalDropped));
+            return;
+        }
+
+        Link clientLink = (clientNode != null) ? findLinkBetween(clientNode, lbNode) : null;
+        boolean clientReachable = (clientNode == null || (clientLink != null && clientLink.isUp));
+
+        List<TopologyNode> activeConnectedServers = new ArrayList<>();
+        for (TopologyNode n : nodes) {
+            if (n.getType() == TopologyNode.NodeType.SERVER && "ACTIVE".equalsIgnoreCase(n.getStatus())) {
+                Link serverLink = findLinkBetween(lbNode, n);
+                if (serverLink != null && serverLink.isUp) {
+                    activeConnectedServers.add(n);
+                }
+            }
+        }
+
+        if (!clientReachable || activeConnectedServers.isEmpty()) {
+            for (int i = 0; i < count; i++) {
+                liveTotalDispatched++;
+                liveTotalDropped++;
+            }
+            String reason = !clientReachable ? "CLIENT DISCONNECTED" : "NO ACTIVE SERVERS";
+            lblLiveMetrics.setText(String.format("LIVE: %.0f r/s | Dispatched: %,d | Completed: %,d | Drops: %,d [%s]",
+                    sliderLiveRate.getValue(), liveTotalDispatched, liveTotalCompleted, liveTotalDropped, reason));
+            return;
+        }
 
         List<Server> fleet = new ArrayList<>();
         Map<Integer, TopologyNode> sidMap = new HashMap<>();
         Server.resetIdCounter();
-        for (TopologyNode sn : serverNodes) {
+        for (TopologyNode sn : activeConnectedServers) {
             Server s = sn.toServer();
             fleet.add(s);
             sidMap.put(s.sid, sn);
         }
 
         LoadBalancingAlgorithm algo = getSelectedAlgorithm();
+        Location clientLoc = (clientNode != null) ? clientNode.getLocation() : Location.MUMBAI;
 
         for (int i = 0; i < count; i++) {
             liveTotalDispatched++;
-            Request dummyReq = new Request("Live-" + liveTotalDispatched, new Work(16.0, 30.0), new Time(0.0), Location.MUMBAI);
+            Request dummyReq = new Request("Live-" + liveTotalDispatched, new Work(16.0, 30.0), new Time(0.0), clientLoc);
             Server chosen = algo.selectServer(dummyReq, fleet, 0.0);
 
             if (chosen != null) {
                 TopologyNode targetNode = sidMap.get(chosen.sid);
                 if (targetNode != null) {
-                    // Check if server is offline
-                    boolean isOffline = "OFFLINE".equalsIgnoreCase(targetNode.getStatus());
-
-                    // Find link from LB to target
                     Link link = findLinkBetween(lbNode, targetNode);
-                    if (link != null && link.isUp && !isOffline) {
+                    if (link != null && link.isUp) {
                         targetNode.setCurrentQueueDepth(targetNode.getCurrentQueueDepth() + 1);
                         packets.add(new AnimatedPacket(link, 0.035 + liveRng.nextDouble() * 0.02, false, false));
+                        if (clientLink != null && clientLink.isUp) {
+                            packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
+                        }
                     } else {
-                        // Drop request!
                         liveTotalDropped++;
                         targetNode.setTotalDropped(targetNode.getTotalDropped() + 1);
-                        if (link != null) {
-                            packets.add(new AnimatedPacket(link, 0.04, false, true));
-                        }
                     }
+                } else {
+                    liveTotalDropped++;
                 }
             } else {
                 liveTotalDropped++;
@@ -1472,6 +1580,35 @@ public class TopologyCanvasView extends BorderPane {
             return;
         }
 
+        TopologyNode lbNode = null;
+        TopologyNode clientNode = null;
+        for (TopologyNode n : nodes) {
+            if (n.getType() == TopologyNode.NodeType.LOAD_BALANCER && lbNode == null) lbNode = n;
+            if (n.getType() == TopologyNode.NodeType.CLIENT && clientNode == null) clientNode = n;
+        }
+
+        if (lbNode == null) {
+            Alert warn = new Alert(Alert.AlertType.WARNING, "Topology Validation Error: No Load Balancer appliance (Barracuda 640) found on canvas! Please add a Load Balancer to route traffic.");
+            if (getScene() != null && getScene().getWindow() != null) warn.initOwner(getScene().getWindow());
+            warn.show();
+            return;
+        }
+
+        if (clientNode == null) {
+            Alert warn = new Alert(Alert.AlertType.WARNING, "Topology Validation Error: No Client Traffic Generator node found on canvas! Please add a Client Host to inject workload.");
+            if (getScene() != null && getScene().getWindow() != null) warn.initOwner(getScene().getWindow());
+            warn.show();
+            return;
+        }
+
+        Link clientLink = findLinkBetween(clientNode, lbNode);
+        if (clientLink == null || !clientLink.isUp) {
+            Alert warn = new Alert(Alert.AlertType.WARNING, "Topology Validation Error: Cable between Client Host and Load Balancer is missing or SEVERED (DOWN)! Connect the cable or restore link to run simulation.");
+            if (getScene() != null && getScene().getWindow() != null) warn.initOwner(getScene().getWindow());
+            warn.show();
+            return;
+        }
+
         List<Server> fleet = new ArrayList<>();
         Map<Integer, TopologyNode> sidToNodeMap = new HashMap<>();
 
@@ -1480,14 +1617,17 @@ public class TopologyCanvasView extends BorderPane {
 
         for (TopologyNode n : nodes) {
             if (n.getType() == TopologyNode.NodeType.SERVER && "ACTIVE".equalsIgnoreCase(n.getStatus())) {
-                Server s = n.toServer();
-                fleet.add(s);
-                sidToNodeMap.put(s.sid, n);
+                Link serverLink = findLinkBetween(lbNode, n);
+                if (serverLink != null && serverLink.isUp) {
+                    Server s = n.toServer();
+                    fleet.add(s);
+                    sidToNodeMap.put(s.sid, n);
+                }
             }
         }
 
         if (fleet.isEmpty()) {
-            Alert warn = new Alert(Alert.AlertType.WARNING, "No ACTIVE server nodes found on canvas! Start or configure at least one server.");
+            Alert warn = new Alert(Alert.AlertType.WARNING, "Topology Validation Error: Load Balancer has NO reachable ACTIVE backend servers! Ensure servers are connected to the Load Balancer with active cables and their state is ACTIVE.");
             if (getScene() != null && getScene().getWindow() != null) {
                 warn.initOwner(getScene().getWindow());
             }
@@ -1496,14 +1636,7 @@ public class TopologyCanvasView extends BorderPane {
         }
 
         LoadBalancingAlgorithm algo = getSelectedAlgorithm();
-
-        Location clientLoc = Location.MUMBAI;
-        for (TopologyNode n : nodes) {
-            if (n.getType() == TopologyNode.NodeType.CLIENT) {
-                clientLoc = n.getLocation();
-                break;
-            }
-        }
+        Location clientLoc = clientNode.getLocation();
 
         isBatchSimulating = true;
         btnRunBatchSim.setDisable(true);
@@ -1640,19 +1773,12 @@ public class TopologyCanvasView extends BorderPane {
 
     public void syncTopologyToDatabase() {
         try {
-            for (TopologyNode n : nodes) {
-                if (n.getType() == TopologyNode.NodeType.SERVER) {
-                    ServerEntity ent = new ServerEntity(n.getId(), n.getName(), n.getRegion(), n.getLocation().latitude, n.getLocation().longitude, n.getCores(), n.getRamGb(), n.getStatus());
-                    if (serverDao.findById(n.getId()).isPresent()) {
-                        serverDao.update(ent);
-                    } else {
-                        serverDao.insert(ent);
-                    }
-                }
-            }
+            topologyDao.saveTopologyTransaction(nodes, links);
+            topologyDao.saveConfig("selected_algo", algoSelector.getValue());
+            topologyDao.saveConfig("request_count", tfRequestCount.getText().trim());
             notifyFleetModified();
-            log("[DB] Synchronized all canvas server nodes to SQLite database.");
-            Alert info = new Alert(Alert.AlertType.INFORMATION, "All topology server nodes synced to SQLite database.");
+            log("[DB] Full network topology (" + nodes.size() + " nodes, " + links.size() + " links) synced to SQLite.");
+            Alert info = new Alert(Alert.AlertType.INFORMATION, "Full network topology (" + nodes.size() + " nodes, " + links.size() + " links) synchronized to SQLite database.");
             if (getScene() != null && getScene().getWindow() != null) {
                 info.initOwner(getScene().getWindow());
             }
@@ -1668,40 +1794,51 @@ public class TopologyCanvasView extends BorderPane {
 
     public void syncFromDatabase() {
         try {
-            List<ServerEntity> dbServers = serverDao.findAll();
-            if (dbServers.isEmpty()) {
-                log("[DB] No servers in database to load.");
+            List<TopologyNode> dbNodes = topologyDao.loadNodes();
+            List<TopologyLinkEntity> dbLinks = topologyDao.loadLinks();
+
+            if (dbNodes.isEmpty()) {
+                log("[DB] No topology stored in SQLite database to load.");
                 return;
             }
 
-            for (ServerEntity s : dbServers) {
-                boolean found = false;
-                for (TopologyNode n : nodes) {
-                    if (n.getId().equals(s.getId())) {
-                        n.setName(s.getName());
-                        n.setRegion(s.getRegion());
-                        n.setCores(s.getCpuCores());
-                        n.setRamGb(s.getRamGb());
-                        n.setStatus(s.getStatus());
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    double yPos = 140 + (nodes.size() * 40) % 380;
-                    TopologyNode newNode = TopologyNode.fromServerEntity(s, 580, yPos);
-                    nodes.add(newNode);
-                    for (TopologyNode lb : nodes) {
-                        if (lb.getType() == TopologyNode.NodeType.LOAD_BALANCER) {
-                            links.add(new Link(lb, newNode, 10.0));
-                            break;
-                        }
-                    }
+            nodes.clear();
+            links.clear();
+            packets.clear();
+
+            nodes.addAll(dbNodes);
+            Map<String, TopologyNode> nodeMap = new HashMap<>();
+            for (TopologyNode n : nodes) {
+                nodeMap.put(n.getId(), n);
+            }
+
+            for (TopologyLinkEntity le : dbLinks) {
+                TopologyNode src = nodeMap.get(le.getSourceId());
+                TopologyNode tgt = nodeMap.get(le.getTargetId());
+                if (src != null && tgt != null) {
+                    Link link = new Link(src, tgt, le.getBandwidthGbps());
+                    link.latencyMs = le.getLatencyMs();
+                    link.isUp = le.isUp();
+                    link.packetsRouted = le.getPacketsRouted();
+                    links.add(link);
                 }
             }
-            render();
+
+            String savedAlgo = topologyDao.getConfig("selected_algo");
+            if (savedAlgo != null && !savedAlgo.isEmpty()) {
+                algoSelector.setValue(savedAlgo);
+            }
+            String savedCount = topologyDao.getConfig("request_count");
+            if (savedCount != null && !savedCount.isEmpty()) {
+                tfRequestCount.setText(savedCount);
+            }
+
+            selectedNode = nodes.isEmpty() ? null : nodes.get(0);
+            selectedLink = null;
             updateInspector(selectedNode);
-            log("[DB] Synchronized canvas with " + dbServers.size() + " servers from SQLite database.");
+            render();
+            notifyFleetModified();
+            log("[DB] Restored full network topology (" + nodes.size() + " nodes, " + links.size() + " links) from SQLite database.");
         } catch (SQLException ex) {
             log("[DB ERROR] Sync from DB failed: " + ex.getMessage());
         }
@@ -1715,10 +1852,12 @@ public class TopologyCanvasView extends BorderPane {
         selectedLink = null;
         updateInspector(null);
         render();
+        autoSaveTopology();
         log("[TOPOLOGY] Canvas cleared.");
     }
 
     private void initDefaultTopology() {
+        TopologyNode.resetIpCounters();
         nodes.clear();
         links.clear();
         packets.clear();
@@ -1744,9 +1883,7 @@ public class TopologyCanvasView extends BorderPane {
         links.add(new Link(lb, s3, 10.0));
         links.add(new Link(lb, s4, 10.0));
 
-        for (TopologyNode s : Arrays.asList(s1, s2, s3, s4)) {
-            autoSaveNodeToDb(s);
-        }
+        autoSaveTopology();
 
         selectedNode = s2;
         selectedLink = null;
@@ -1755,6 +1892,7 @@ public class TopologyCanvasView extends BorderPane {
     }
 
     private void initAwsFleetTopology() {
+        TopologyNode.resetIpCounters();
         nodes.clear();
         links.clear();
         packets.clear();
@@ -1780,9 +1918,7 @@ public class TopologyCanvasView extends BorderPane {
         links.add(new Link(lb, s3, 10.0));
         links.add(new Link(lb, s4, 10.0));
 
-        for (TopologyNode s : Arrays.asList(s1, s2, s3, s4)) {
-            autoSaveNodeToDb(s);
-        }
+        autoSaveTopology();
 
         selectedNode = s1;
         selectedLink = null;
@@ -1791,6 +1927,7 @@ public class TopologyCanvasView extends BorderPane {
     }
 
     private void initEnterpriseTopology() {
+        TopologyNode.resetIpCounters();
         nodes.clear();
         links.clear();
         packets.clear();
@@ -1815,8 +1952,9 @@ public class TopologyCanvasView extends BorderPane {
             TopologyNode s = new TopologyNode("ent-srv-" + (i + 1), "Blade-0" + (i + 1) + " [" + locs[i].name() + "]", TopologyNode.NodeType.SERVER, 580, 100 + i * 85, locs[i], coresArr[i], 3400.0, ramArr[i], 3000);
             nodes.add(s);
             links.add(new Link(lb1, s, 25.0));
-            autoSaveNodeToDb(s);
         }
+
+        autoSaveTopology();
 
         selectedNode = lb1;
         selectedLink = null;

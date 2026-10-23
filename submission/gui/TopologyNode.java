@@ -35,12 +35,45 @@ public class TopologyNode {
     private double currentLoadPercent;
     private int totalCompleted;
     private int totalDropped;
-    private String ipAddress = "10.0.1.10";
-    private int port = 80;
-    private int currentQueueDepth = 0;
+    private String ipAddress;
+    private int port;
+    private int currentQueueDepth;
     private ServerEntity serverEntity;
+    private static int clientIpCounter = 21;
+    private static int serverIpCounter = 11;
+    private static int lbIpCounter = 1;
+
+    public static synchronized void resetIpCounters() {
+        clientIpCounter = 21;
+        serverIpCounter = 11;
+        lbIpCounter = 1;
+    }
+
+    private static String generateDefaultIp(NodeType type, Location loc) {
+        if (type == NodeType.CLIENT) {
+            return "198.51.100." + (clientIpCounter++);
+        } else if (type == NodeType.LOAD_BALANCER) {
+            return "10.0.0." + (lbIpCounter++);
+        } else if (type == NodeType.CLOUD_REGION) {
+            return "172.16." + (loc != null ? (loc.ordinal() + 1) : 1) + ".1";
+        } else {
+            int subnet = loc != null ? (loc.ordinal() + 1) : 1;
+            return "10." + subnet + ".1." + (serverIpCounter++);
+        }
+    }
+
+    private static int generateDefaultPort(NodeType type) {
+        if (type == NodeType.CLIENT) return 44321;
+        if (type == NodeType.LOAD_BALANCER) return 80;
+        if (type == NodeType.CLOUD_REGION) return 500;
+        return 8080;
+    }
 
     public TopologyNode(String id, String name, NodeType type, double x, double y, Location location, int cores, double clockSpeedMhz, double ramGb, int queueLimit) {
+        this(id, name, type, x, y, location, cores, clockSpeedMhz, ramGb, queueLimit, generateDefaultIp(type, location), generateDefaultPort(type));
+    }
+
+    public TopologyNode(String id, String name, NodeType type, double x, double y, Location location, int cores, double clockSpeedMhz, double ramGb, int queueLimit, String ipAddress, int port) {
         this.id = id;
         this.name = name;
         this.type = type;
@@ -56,6 +89,8 @@ public class TopologyNode {
         this.totalCompleted = 0;
         this.totalDropped = 0;
         this.currentQueueDepth = 0;
+        this.ipAddress = (ipAddress != null && !ipAddress.isEmpty()) ? ipAddress : generateDefaultIp(type, this.location);
+        this.port = port > 0 ? port : generateDefaultPort(type);
     }
 
     public TopologyNode(String id, String name, NodeType type, double x, double y, String region, int cores, double ramGb) {
@@ -83,6 +118,9 @@ public class TopologyNode {
      * Converts this visual node into an actual domain Server for the simulation engine.
      */
     public Server toServer() {
+        if (type != NodeType.SERVER) {
+            throw new IllegalStateException("Node '" + name + "' is a " + type + ", not a SERVER. Cannot convert to backend server.");
+        }
         Specs specs = Specs.standard(ramGb * 1024.0, clockSpeedMhz, cores);
         Server s = new Server(name, location, specs, queueLimit);
         s.status = status;

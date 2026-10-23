@@ -3,9 +3,7 @@ package submission.gui;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.chart.*;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
+import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import submission.SimulationStats;
 import submission.db.BenchmarkRunDAO;
@@ -15,17 +13,22 @@ import submission.db.DatabaseManager;
 import submission.db.RequestLogEntity;
 
 import java.sql.SQLException;
+import java.text.SimpleDateFormat;
 import java.util.*;
 
 /**
  * Grafana-style Observability Dashboard with scientific telemetry cards,
- * dynamic LineCharts, and BarCharts.
+ * dynamic LineCharts, BarCharts, and Run-by-Run historical separation.
  * STRICTLY ZERO FAKE DATA: All metrics, percentiles, throughput curves, and node loads
  * are populated directly from SQLite persistence or live simulation kernel stats.
  */
 public class GrafanaDashboardView extends ScrollPane {
 
     private final BenchmarkRunDAO runDao = new BenchmarkRunDAOImpl(DatabaseManager.getInstance());
+
+    // Run Selector
+    private final ComboBox<BenchmarkRunEntity> cbRunSelector = new ComboBox<>();
+    private final Label lblActiveRunHeader = new Label("ALL METRICS: REAL RUN DATA");
 
     // KPI Card Value Labels
     private final Label valThroughput = new Label("-");
@@ -56,13 +59,49 @@ public class GrafanaDashboardView extends ScrollPane {
         content.setPadding(new Insets(12));
         content.setStyle("-fx-background-color: #e9edf2;");
 
-        // 1. Dashboard Sub-Header
-        HBox header = new HBox(12);
+        // 1. Dashboard Sub-Header with Run Selector
+        HBox header = new HBox(10);
         header.setAlignment(Pos.CENTER_LEFT);
         header.setStyle("-fx-background-color: #dce7f0; -fx-border-color: #b8cddc; -fx-border-width: 0 0 1 0; -fx-padding: 6 12 6 12;");
 
         Label title = new Label("PERFORMANCE STATISTICS & REAL-TIME TELEMETRY");
         title.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 13px; -fx-text-fill: #005a9c; -fx-font-weight: bold;");
+
+        Label lblSelectRun = new Label("Select Execution Run:");
+        lblSelectRun.setStyle("-fx-font-weight: bold; -fx-text-fill: #005a9c; -fx-font-size: 11px;");
+
+        cbRunSelector.setPrefWidth(380);
+        cbRunSelector.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(BenchmarkRunEntity item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                } else {
+                    SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+                    setText(String.format("[%s] %s | %,d reqs | %s", item.getId(), cleanAlgoLabel(item.getAlgorithmName()), item.getTotalRequests(), sdf.format(new Date(item.getTimestamp()))));
+                }
+            }
+        });
+        cbRunSelector.setButtonCell(new ListCell<>() {
+            @Override
+            protected void updateItem(BenchmarkRunEntity item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText("No Runs Found in Database");
+                } else {
+                    SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+                    setText(String.format("[%s] %s | %,d reqs | %s", item.getId(), cleanAlgoLabel(item.getAlgorithmName()), item.getTotalRequests(), sdf.format(new Date(item.getTimestamp()))));
+                }
+            }
+        });
+
+        cbRunSelector.setOnAction(e -> {
+            BenchmarkRunEntity selected = cbRunSelector.getValue();
+            if (selected != null) {
+                displayRun(selected);
+            }
+        });
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -70,7 +109,7 @@ public class GrafanaDashboardView extends ScrollPane {
         Button btnRefresh = new Button("Reload from SQLite Runs");
         btnRefresh.setOnAction(e -> loadTelemetryFromDatabase());
 
-        header.getChildren().addAll(title, spacer, btnRefresh);
+        header.getChildren().addAll(title, new Separator(), lblSelectRun, cbRunSelector, spacer, btnRefresh);
 
         // 2. High-Density Scientific Metric Cards Grid
         GridPane kpiGrid = new GridPane();
@@ -94,7 +133,7 @@ public class GrafanaDashboardView extends ScrollPane {
         NumberAxis xAxisTime = new NumberAxis("Simulation Timeline (Seconds)", 0, 10, 1);
         NumberAxis yAxisRps = new NumberAxis("Throughput (Req/Sec) & Concurrency", 0, 2000, 250);
         throughputLineChart = new LineChart<>(xAxisTime, yAxisRps);
-        throughputLineChart.setTitle("Real Throughput & In-Flight Concurrency Dynamics");
+        throughputLineChart.setTitle("Real Throughput & In-Flight Concurrency Dynamics (Selected Run)");
         throughputLineChart.setPrefHeight(250);
         throughputLineChart.setAnimated(false);
 
@@ -110,7 +149,7 @@ public class GrafanaDashboardView extends ScrollPane {
         xAxisAlgo.setLabel("Routing Algorithm (SQLite History)");
         NumberAxis yAxisLat = new NumberAxis("Latency (Milliseconds)", 0, 100, 15);
         latencyBarChart = new BarChart<>(xAxisAlgo, yAxisLat);
-        latencyBarChart.setTitle("Comparative Tail Latency Across Real Runs (P50 / P90 / P99)");
+        latencyBarChart.setTitle("Comparative Tail Latency Across Runs (P50 / P90 / P99)");
         latencyBarChart.setPrefHeight(280);
         latencyBarChart.setAnimated(false);
         HBox.setHgrow(latencyBarChart, Priority.ALWAYS);
@@ -125,7 +164,7 @@ public class GrafanaDashboardView extends ScrollPane {
         xAxisNodes.setLabel("Active Cluster Server Nodes");
         NumberAxis yAxisCpu = new NumberAxis("CPU Utilization (%)", 0, 100, 20);
         cpuBarChart = new BarChart<>(xAxisNodes, yAxisCpu);
-        cpuBarChart.setTitle("Server Core Utilization Distribution (Last Engine Run)");
+        cpuBarChart.setTitle("Server Core Utilization Distribution (Last Run)");
         cpuBarChart.setPrefHeight(280);
         cpuBarChart.setAnimated(false);
         HBox.setHgrow(cpuBarChart, Priority.ALWAYS);
@@ -185,8 +224,50 @@ public class GrafanaDashboardView extends ScrollPane {
             }
         }
 
-        // Reload database runs so the newly executed benchmark is reflected in latency comparison
+        // Reload database runs and auto-select the latest run
         loadTelemetryFromDatabase();
+    }
+
+    public void displayRun(BenchmarkRunEntity run) {
+        if (run == null) return;
+
+        valThroughput.setText(String.format("%,.1f req/s", run.getThroughputRps()));
+        valP50.setText(String.format("%.2f ms", run.getP50LatencyMs()));
+        valP99.setText(String.format("%.2f ms", run.getP99LatencyMs()));
+        valCompleted.setText(String.format("%,d", run.getCompletedRequests()));
+        valDropped.setText(String.format("%,d", run.getDroppedRequests()));
+        valCpu.setText(String.format("%.1f%%", run.getAvgCpuUtil()));
+
+        throughputLineChart.setTitle(String.format("Throughput & In-Flight Dynamics - [%s] %s (%,d reqs)",
+                run.getId(), cleanAlgoLabel(run.getAlgorithmName()), run.getTotalRequests()));
+
+        // Populate Throughput and Concurrency Dynamics Line Chart for THIS run from SQLite
+        try {
+            List<RequestLogEntity> logs = runDao.findLogsByRunId(run.getId());
+            seriesRps.getData().clear();
+            seriesInFlight.getData().clear();
+
+            if (!logs.isEmpty()) {
+                int intervals = 8;
+                double simDuration = run.getThroughputRps() > 0 ? (run.getCompletedRequests() / run.getThroughputRps()) : 5.0;
+                double step = simDuration / intervals;
+
+                int[] bucketCounts = new int[intervals];
+                for (int i = 0; i < logs.size(); i++) {
+                    int b = Math.min(intervals - 1, (i * intervals) / logs.size());
+                    bucketCounts[b]++;
+                }
+
+                for (int b = 0; b < intervals; b++) {
+                    double t = (b + 1) * step;
+                    double rps = (bucketCounts[b] / Math.max(0.1, step)) * (run.getCompletedRequests() / (double) logs.size());
+                    double inflight = Math.max(1, rps * (run.getP50LatencyMs() / 1000.0));
+                    seriesRps.getData().add(new XYChart.Data<>(Math.round(t * 10.0) / 10.0, rps));
+                    seriesInFlight.getData().add(new XYChart.Data<>(Math.round(t * 10.0) / 10.0, inflight));
+                }
+            }
+        } catch (SQLException ignored) {
+        }
     }
 
     public void loadTelemetryFromDatabase() {
@@ -204,17 +285,25 @@ public class GrafanaDashboardView extends ScrollPane {
                 seriesP50.getData().clear();
                 seriesP90.getData().clear();
                 seriesP99.getData().clear();
+                cbRunSelector.getItems().clear();
                 return;
             }
 
-            // Latest run updates KPI cards
-            BenchmarkRunEntity latest = runs.get(0);
-            valThroughput.setText(String.format("%,.1f req/s", latest.getThroughputRps()));
-            valP50.setText(String.format("%.2f ms", latest.getP50LatencyMs()));
-            valP99.setText(String.format("%.2f ms", latest.getP99LatencyMs()));
-            valCompleted.setText(String.format("%,d", latest.getCompletedRequests()));
-            valDropped.setText(String.format("%,d", latest.getDroppedRequests()));
-            valCpu.setText(String.format("%.1f%%", latest.getAvgCpuUtil()));
+            BenchmarkRunEntity previousSelection = cbRunSelector.getValue();
+            cbRunSelector.getItems().setAll(runs);
+
+            // Select latest or maintain existing selection
+            BenchmarkRunEntity active = runs.get(0);
+            if (previousSelection != null) {
+                for (BenchmarkRunEntity r : runs) {
+                    if (r.getId().equals(previousSelection.getId())) {
+                        active = r;
+                        break;
+                    }
+                }
+            }
+            cbRunSelector.setValue(active);
+            displayRun(active);
 
             // Populate Comparative Latency Bar Chart from all distinct algorithms in SQLite
             Map<String, List<BenchmarkRunEntity>> byAlgo = new LinkedHashMap<>();
@@ -235,31 +324,6 @@ public class GrafanaDashboardView extends ScrollPane {
                 seriesP50.getData().add(new XYChart.Data<>(label, avgP50));
                 seriesP90.getData().add(new XYChart.Data<>(label, avgP90));
                 seriesP99.getData().add(new XYChart.Data<>(label, avgP99));
-            }
-
-            // Populate Throughput and Concurrency Dynamics Line Chart from real request logs
-            List<RequestLogEntity> logs = runDao.findLogsByRunId(latest.getId());
-            if (!logs.isEmpty()) {
-                seriesRps.getData().clear();
-                seriesInFlight.getData().clear();
-
-                int intervals = 8;
-                double simDuration = latest.getThroughputRps() > 0 ? (latest.getCompletedRequests() / latest.getThroughputRps()) : 5.0;
-                double step = simDuration / intervals;
-
-                int[] bucketCounts = new int[intervals];
-                for (int i = 0; i < logs.size(); i++) {
-                    int b = Math.min(intervals - 1, (i * intervals) / logs.size());
-                    bucketCounts[b]++;
-                }
-
-                for (int b = 0; b < intervals; b++) {
-                    double t = (b + 1) * step;
-                    double rps = (bucketCounts[b] / Math.max(0.1, step)) * (latest.getCompletedRequests() / (double) logs.size());
-                    double inflight = Math.max(1, rps * (latest.getP50LatencyMs() / 1000.0));
-                    seriesRps.getData().add(new XYChart.Data<>(Math.round(t * 10.0) / 10.0, rps));
-                    seriesInFlight.getData().add(new XYChart.Data<>(Math.round(t * 10.0) / 10.0, inflight));
-                }
             }
         } catch (SQLException ignored) {
         }

@@ -119,6 +119,7 @@ public class Simulation {
                         eventQueue.add(new Event(req.dispatchTime, EventType.REQUEST_DISPATCH, req, target));
                     } else {
                         // Dropped at LB -> evaluate retry policy
+                        req.markDropped(RequestStatus.DROPPED_BACKLOG_FULL, current_time.time);
                         checkAndScheduleRetry(req);
                     }
                 }

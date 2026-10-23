@@ -39,12 +39,14 @@ public class UnitTests {
         testUnit4JdbcAndTransactions();
         testUnit5TopologyNodes();
 
+        boolean exhaustivePassed = ExhaustiveSuiteTests.runAll();
+
         System.out.println("------------------------------------------------------------------------------------------");
-        System.out.printf(" TEST RESULTS: %d/%d Passed (%s)%n",
-                testsPassed, testsRun, (testsPassed == testsRun ? "ALL TESTS PASSED" : "FAILURES DETECTED"));
+        System.out.printf(" OVERALL TEST RESULTS: %d/%d Passed (%s)%n",
+                testsPassed, testsRun, (testsPassed == testsRun && exhaustivePassed ? "ALL TESTS PASSED" : "FAILURES DETECTED"));
         System.out.println("==========================================================================================\n");
 
-        return testsPassed == testsRun;
+        return testsPassed == testsRun && exhaustivePassed;
     }
 
     private static void assertEquals(String testName, double expected, double actual, double delta) {

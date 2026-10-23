@@ -93,11 +93,45 @@ public class DatabaseManager {
                 "FOREIGN KEY (run_id) REFERENCES benchmark_runs(id) ON DELETE CASCADE" +
                 ");";
 
+        String sqlTopologyNodes = "CREATE TABLE IF NOT EXISTS topology_nodes (" +
+                "id TEXT PRIMARY KEY, " +
+                "name TEXT NOT NULL, " +
+                "type TEXT NOT NULL, " +
+                "x REAL NOT NULL, " +
+                "y REAL NOT NULL, " +
+                "region TEXT NOT NULL, " +
+                "cpu_cores INTEGER NOT NULL, " +
+                "clock_speed_mhz REAL NOT NULL, " +
+                "ram_gb REAL NOT NULL, " +
+                "queue_limit INTEGER NOT NULL, " +
+                "status TEXT NOT NULL, " +
+                "ip_address TEXT NOT NULL, " +
+                "port INTEGER NOT NULL" +
+                ");";
+
+        String sqlTopologyLinks = "CREATE TABLE IF NOT EXISTS topology_links (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "source_id TEXT NOT NULL, " +
+                "target_id TEXT NOT NULL, " +
+                "bandwidth_gbps REAL NOT NULL, " +
+                "latency_ms REAL NOT NULL, " +
+                "is_up INTEGER NOT NULL, " +
+                "packets_routed INTEGER NOT NULL" +
+                ");";
+
+        String sqlAppConfig = "CREATE TABLE IF NOT EXISTS app_config (" +
+                "config_key TEXT PRIMARY KEY, " +
+                "config_value TEXT NOT NULL" +
+                ");";
+
         try (Connection conn = getConnection();
              Statement stmt = conn.createStatement()) {
             stmt.execute(sqlServers);
             stmt.execute(sqlRuns);
             stmt.execute(sqlLogs);
+            stmt.execute(sqlTopologyNodes);
+            stmt.execute(sqlTopologyLinks);
+            stmt.execute(sqlAppConfig);
         } catch (SQLException e) {
             throw new RuntimeException("Failed to initialize database schema", e);
         }
@@ -112,6 +146,9 @@ public class DatabaseManager {
             stmt.execute("DELETE FROM request_logs;");
             stmt.execute("DELETE FROM benchmark_runs;");
             stmt.execute("DELETE FROM servers;");
+            stmt.execute("DELETE FROM topology_links;");
+            stmt.execute("DELETE FROM topology_nodes;");
+            stmt.execute("DELETE FROM app_config;");
         } catch (SQLException e) {
             throw new RuntimeException("Failed to clear database tables", e);
         }
