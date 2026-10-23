@@ -18,14 +18,14 @@ import java.sql.SQLException;
 import java.util.List;
 
 /**
- * Barracuda Networks Load Balancer Appliance Style Interface.
+ * Fleet Manager and Server Health Interface for JPLB Appliance.
  * Implements:
  * - Appliance telemetry: Operating Servers gauge, System Load, Fan Speed, CPU Temp, Network Port LEDs.
  * - Server Fleet TableView with custom status indicators and action buttons.
  * - Form management with input validation and Alert dialogs (Unit 5).
  * - Full SQLite database integration via ServerDAO (Unit 4).
  */
-public class BarracudaFleetView extends BorderPane {
+public class FleetManagerView extends BorderPane {
 
     private final ServerDAO serverDao = new ServerDAOImpl(DatabaseManager.getInstance());
     private final TableView<ServerEntity> tableView = new TableView<>();
@@ -57,7 +57,7 @@ public class BarracudaFleetView extends BorderPane {
         }
     }
 
-    public BarracudaFleetView() {
+    public FleetManagerView() {
         setPadding(new Insets(12));
         setStyle("-fx-background-color: #e9edf2;");
 
@@ -95,7 +95,7 @@ public class BarracudaFleetView extends BorderPane {
 
         header.getChildren().addAll(brand, mode, spacer, btnRefresh, btnSeed);
 
-        // Telemetry Grid (Exact Barracuda Load Balancer 640 Performance Statistics Panel)
+        // Telemetry Grid (JPLB Hardware Performance Statistics Panel)
         GridPane hud = new GridPane();
         hud.setHgap(16);
         hud.setVgap(8);

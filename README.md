@@ -58,9 +58,9 @@ A high-performance discrete-event network simulator and multi-threaded load bala
    - Data Access Object (DAO) architectural pattern separating persistence from simulation logic.
 
 10. **Unit 5: Scientific JavaFX Desktop Studio (`submission.gui`)**
-    - High-precision dark theme ("Obsidian Lab") inspired by **GNS3**, **Barracuda Load Balancer 640**, and **Grafana Observability**.
+    - High-precision dark theme ("Obsidian Lab") inspired by **GNS3**, **Hardware Load Balancer Appliances**, and **Grafana Observability**.
     - **GNS3 Topology Studio (`TopologyCanvasView`)**: Interactive draggable nodes, CAD grid canvas, live link delays, animated data packets, and CPU utilization bars.
-    - **Barracuda Fleet Manager (`BarracudaFleetView`)**: Physical appliance HUD (Fan RPM, CPU Temp, Ethernet port LEDs), server table, and SQLite CRUD form with input validation and `Alert` dialogs.
+    - **JPLB Fleet Manager (`FleetManagerView`)**: Physical appliance HUD (Fan RPM, CPU Temp, Ethernet port LEDs), server table, and SQLite CRUD form with input validation and `Alert` dialogs.
     - **Grafana Observability Dashboard (`GrafanaDashboardView`)**: High-density KPI metric cards, JavaFX `LineChart` for throughput time series, and `BarChart` for latency percentiles and CPU distribution.
     - **Benchmark Arena (`BenchmarkArenaView`)**: Background worker threads (`Task`), live progress bar, and SQLite transactional log inspection.
 
@@ -151,7 +151,7 @@ Every script in `submission/examples/` is fully standalone with its own `main()`
 
 ## How to Compile & Run
 
-### 1. Launch the Scientific Desktop Studio (GNS3 Topology & Barracuda Appliance GUI)
+### 1. Launch the Scientific Desktop Studio (GNS3 Topology & JPLB Appliance GUI)
 Launch the full interactive JavaFX Desktop Studio with a single command:
 ```bash
 ./run_gui.sh

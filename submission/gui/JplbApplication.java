@@ -12,7 +12,7 @@ import submission.db.DatabaseManager;
 
 /**
  * Main JavaFX Application for JPLB (Java Parallel Load Balancer).
- * Styled as the Barracuda Load Balancer 640 Scientific Appliance.
+ * Scientific Hardware Load Balancer Appliance Studio.
  * Fulfills Unit 5 JavaFX Requirements:
  * - Application lifecycle: init(), start(), stop()
  * - Primary windows using Stage
@@ -24,7 +24,7 @@ import submission.db.DatabaseManager;
 public class JplbApplication extends Application {
 
     private TopologyCanvasView topologyView;
-    private BarracudaFleetView fleetView;
+    private FleetManagerView fleetView;
     private GrafanaDashboardView grafanaView;
     private BenchmarkArenaView benchmarkView;
 
@@ -39,14 +39,14 @@ public class JplbApplication extends Application {
 
     @Override
     public void start(Stage primaryStage) {
-        primaryStage.setTitle("Barracuda Networks Load Balancer 640 - Scientific Simulation Edition");
+        primaryStage.setTitle("JPLB - Java Parallel Load Balancer | Scientific Simulation & Benchmark Studio");
 
         BorderPane root = new BorderPane();
         root.setStyle("-fx-background-color: #e9edf2;");
 
-        // Top: Appliance Masthead + Tier Navigation + MenuBar
+        // Top: Appliance Masthead + MenuBar
         VBox topContainer = new VBox();
-        topContainer.getChildren().addAll(createMenuBar(primaryStage), createApplianceMasthead(), createPrimaryNavBar());
+        topContainer.getChildren().addAll(createMenuBar(primaryStage), createApplianceMasthead());
         root.setTop(topContainer);
 
         // Center: TabPane housing all major studios
@@ -54,7 +54,7 @@ public class JplbApplication extends Application {
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
         topologyView = new TopologyCanvasView();
-        fleetView = new BarracudaFleetView();
+        fleetView = new FleetManagerView();
         grafanaView = new GrafanaDashboardView();
         benchmarkView = new BenchmarkArenaView();
 
@@ -114,9 +114,9 @@ public class JplbApplication extends Application {
         primaryStage.setScene(scene);
         primaryStage.show();
 
-        logToTerminal("[SYSTEM] Barracuda Load Balancer 640 simulator initialized.");
+        logToTerminal("[SYSTEM] JPLB (Java Parallel Load Balancer) initialized.");
         logToTerminal("[DB] SQLite connected: " + DatabaseManager.getInstance().getDbUrl());
-        logToTerminal("[ENGINE] Discrete-event kernel online.");
+        logToTerminal("[ENGINE] Discrete-event simulation kernel online.");
     }
 
     @Override
@@ -155,12 +155,12 @@ public class JplbApplication extends Application {
         menuFile.getItems().addAll(itemSyncDb, itemClearDb, new SeparatorMenuItem(), itemExit);
 
         Menu menuHelp = new Menu("Help");
-        MenuItem itemAbout = new MenuItem("About Load Balancer 640");
+        MenuItem itemAbout = new MenuItem("About JPLB");
         itemAbout.setOnAction(e -> {
             Alert alert = new Alert(Alert.AlertType.INFORMATION);
-            alert.setTitle("About Load Balancer 640");
-            alert.setHeaderText("Barracuda Networks Load Balancer 640 - Scientific Edition");
-            alert.setContentText("A scientific discrete-event load balancer simulator with SOTA algorithms (P2C-EWMA, HPX, PLGO), GNS3 topology modeling, and SQLite JDBC persistence.");
+            alert.setTitle("About JPLB");
+            alert.setHeaderText("JPLB (Java Parallel Load Balancer) - Scientific Edition");
+            alert.setContentText("A scientific discrete-event load balancer simulator with SOTA algorithms (P2C-EWMA, HPX, PLGO), GNS3-style topology modeling, and SQLite JDBC persistence.");
             alert.showAndWait();
         });
         menuHelp.getItems().add(itemAbout);
@@ -174,29 +174,18 @@ public class JplbApplication extends Application {
         masthead.setAlignment(Pos.CENTER_LEFT);
         masthead.getStyleClass().add("appliance-masthead");
 
-        // Barracuda Brand Text
-        Label lblLogo = new Label("BARRACUDA");
+        // JPLB Platform Identification
+        Label lblLogo = new Label("JPLB");
         lblLogo.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #005a9c;");
 
-        Label lblNetworks = new Label("NETWORKS");
-        lblNetworks.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #666666; -fx-padding: 8 0 0 0;");
+        Label lblSub = new Label("JAVA PARALLEL LOAD BALANCER");
+        lblSub.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #495057; -fx-padding: 8 0 0 0;");
 
-        Label lblModel = new Label("LOAD BALANCER 640");
-        lblModel.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #005a9c; -fx-padding: 8 0 0 0;");
+        Label lblModel = new Label("SCIENTIFIC SIMULATION & BENCHMARK STUDIO");
+        lblModel.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #005a9c; -fx-padding: 8 0 0 0;");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        // Right side: User, Log Off, Search
-        Label lblUser = new Label("guest");
-        lblUser.setStyle("-fx-font-weight: bold; -fx-text-fill: #005a9c;");
-
-        Hyperlink linkLogoff = new Hyperlink("Log Off");
-        linkLogoff.setStyle("-fx-text-fill: #005a9c; -fx-font-size: 11px;");
-
-        TextField tfSearch = new TextField();
-        tfSearch.setPromptText("Search...");
-        tfSearch.setPrefWidth(120);
 
         lblEngineStatus = new Label("ENGINE: ACTIVE");
         lblEngineStatus.getStyleClass().add("status-badge-ok");
@@ -204,27 +193,8 @@ public class JplbApplication extends Application {
         lblDbStatus = new Label("SQLITE: CONNECTED");
         lblDbStatus.getStyleClass().add("status-badge-ok");
 
-        masthead.getChildren().addAll(lblLogo, lblNetworks, lblModel, spacer, lblUser, new Label("|"), linkLogoff, tfSearch, lblEngineStatus, lblDbStatus);
+        masthead.getChildren().addAll(lblLogo, lblSub, lblModel, spacer, lblEngineStatus, lblDbStatus);
         return masthead;
-    }
-
-    private HBox createPrimaryNavBar() {
-        HBox nav = new HBox(4);
-        nav.setAlignment(Pos.CENTER_LEFT);
-        nav.getStyleClass().add("primary-nav-bar");
-
-        Button btnBasic = new Button("BASIC");
-        btnBasic.getStyleClass().add("primary-tab-button");
-        btnBasic.setStyle("-fx-background-color: #00365e;"); // Selected look
-
-        Button btnWebsites = new Button("WEBSITES");
-        btnWebsites.getStyleClass().add("primary-tab-button");
-
-        Button btnAdvanced = new Button("ADVANCED");
-        btnAdvanced.getStyleClass().add("primary-tab-button");
-
-        nav.getChildren().addAll(btnBasic, btnWebsites, btnAdvanced);
-        return nav;
     }
 
     private TitledPane createConsoleDock() {

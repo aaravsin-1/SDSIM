@@ -1,6 +1,6 @@
 /*
  * Scientific Enterprise Appliance Theme
- * Exact visual aesthetics of Barracuda Load Balancer 640 & Laboratory Instruments.
+ * Exact visual aesthetics of Enterprise Hardware Load Balancer Appliances & Laboratory Instruments.
  * Clean, high-contrast, technical, non-trendy.
  * Strictly zero emojis.
  */
@@ -115,7 +115,7 @@
     -fx-text-fill: #005a9c;
 }
 
-/* Scientific Box / Section Panel (Barracuda Card Style) */
+/* Scientific Box / Section Panel (Hardware Appliance Card Style) */
 .scientific-panel {
     -fx-background-color: #ffffff;
     -fx-border-color: #005a9c;

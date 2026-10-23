@@ -21,7 +21,7 @@ A practical, step-by-step handbook for engineers, researchers, and students to b
 
 To keep your workspace 100% clean of `.class` files, always compile with `-d bin`.
 
-### Launch the Scientific Desktop Studio (GNS3 Topology & Barracuda Appliance GUI)
+### Launch the Scientific Desktop Studio (GNS3 Topology & JPLB Appliance GUI)
 ```bash
 ./run_gui.sh
 ```
