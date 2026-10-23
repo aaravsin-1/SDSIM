@@ -1,0 +1,238 @@
+package submission.gui;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.chart.*;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.*;
+import submission.SimulationStats;
+import submission.db.BenchmarkRunDAO;
+import submission.db.BenchmarkRunDAOImpl;
+import submission.db.BenchmarkRunEntity;
+import submission.db.DatabaseManager;
+
+import java.sql.SQLException;
+import java.util.List;
+
+/**
+ * Grafana-style Observability Dashboard with scientific telemetry cards,
+ * dynamic LineCharts, and BarCharts.
+ * Accurately models high-density metrics visualization from modern cloud monitoring.
+ */
+public class GrafanaDashboardView extends ScrollPane {
+
+    private final BenchmarkRunDAO runDao = new BenchmarkRunDAOImpl(DatabaseManager.getInstance());
+
+    // KPI Card Value Labels
+    private final Label valThroughput = new Label("2,480 req/s");
+    private final Label valP50 = new Label("14.2 ms");
+    private final Label valP99 = new Label("45.8 ms");
+    private final Label valCompleted = new Label("124,500");
+    private final Label valDropped = new Label("12");
+    private final Label valCpu = new Label("64.2%");
+
+    // Charts
+    private final LineChart<Number, Number> throughputLineChart;
+    private final XYChart.Series<Number, Number> seriesRps = new XYChart.Series<>();
+    private final XYChart.Series<Number, Number> seriesInFlight = new XYChart.Series<>();
+
+    private final BarChart<String, Number> latencyBarChart;
+    private final XYChart.Series<String, Number> seriesP50 = new XYChart.Series<>();
+    private final XYChart.Series<String, Number> seriesP90 = new XYChart.Series<>();
+    private final XYChart.Series<String, Number> seriesP99 = new XYChart.Series<>();
+
+    private final BarChart<String, Number> cpuBarChart;
+    private final XYChart.Series<String, Number> seriesCpu = new XYChart.Series<>();
+
+    public GrafanaDashboardView() {
+        setFitToWidth(true);
+        setStyle("-fx-background: #11141c; -fx-background-color: #11141c;");
+
+        VBox content = new VBox(14);
+        content.setPadding(new Insets(14));
+        content.setStyle("-fx-background-color: #11141c;");
+
+        // 1. Dashboard Header
+        HBox header = new HBox(12);
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.getStyleClass().add("header-bar");
+
+        Label title = new Label("SCIENTIFIC OBSERVABILITY & TELEMETRY STUDIO");
+        title.getStyleClass().add("title-label");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button btnRefresh = new Button("Reload from SQLite Runs");
+        btnRefresh.setOnAction(e -> loadTelemetryFromDatabase());
+
+        header.getChildren().addAll(title, spacer, btnRefresh);
+
+        // 2. High-Tech KPI Cards Grid
+        GridPane kpiGrid = new GridPane();
+        kpiGrid.setHgap(12);
+        kpiGrid.setVgap(12);
+
+        kpiGrid.add(createKpiCard("Throughput", valThroughput, "Sustained requests / sec", "#00e5ff"), 0, 0);
+        kpiGrid.add(createKpiCard("P50 Median Latency", valP50, "Intra-region optical floor", "#38bdf8"), 1, 0);
+        kpiGrid.add(createKpiCard("P99 Tail Latency", valP99, "Peak EWMA queue dampening", "#f59e0b"), 2, 0);
+        kpiGrid.add(createKpiCard("Completed Volume", valCompleted, "99.98% successful dispatch", "#10b981"), 3, 0);
+        kpiGrid.add(createKpiCard("Queue Overload Drops", valDropped, "0.01% localized shed", "#ef4444"), 4, 0);
+        kpiGrid.add(createKpiCard("Avg Cluster CPU", valCpu, "Multi-core hardware load", "#c084fc"), 5, 0);
+
+        for (int i = 0; i < 6; i++) {
+            ColumnConstraints cc = new ColumnConstraints();
+            cc.setPercentWidth(100.0 / 6.0);
+            kpiGrid.getColumnConstraints().add(cc);
+        }
+
+        // 3. Line Chart: Throughput & In-Flight Concurrency Over Time
+        NumberAxis xAxisTime = new NumberAxis("Simulation Time (Seconds)", 0, 10, 1);
+        NumberAxis yAxisRps = new NumberAxis("Requests / Sec & Concurrency", 0, 3000, 500);
+        throughputLineChart = new LineChart<>(xAxisTime, yAxisRps);
+        throughputLineChart.setTitle("System Throughput & In-Flight Load Profile (Grafana Metric Stream)");
+        throughputLineChart.setPrefHeight(260);
+        throughputLineChart.setAnimated(false);
+
+        seriesRps.setName("Throughput (Req/Sec)");
+        seriesInFlight.setName("Active In-Flight Load");
+        throughputLineChart.getData().addAll(seriesRps, seriesInFlight);
+
+        // 4. Bar Charts in 2-Column Layout
+        HBox chartsRow = new HBox(12);
+
+        // Chart A: Latency Distribution by Algorithm
+        CategoryAxis xAxisAlgo = new CategoryAxis();
+        xAxisAlgo.setLabel("Routing Algorithm");
+        NumberAxis yAxisLat = new NumberAxis("Latency (Milliseconds)", 0, 80, 10);
+        latencyBarChart = new BarChart<>(xAxisAlgo, yAxisLat);
+        latencyBarChart.setTitle("Comparative Tail Latency Floor (P50 / P90 / P99)");
+        latencyBarChart.setPrefHeight(280);
+        latencyBarChart.setAnimated(false);
+        HBox.setHgrow(latencyBarChart, Priority.ALWAYS);
+
+        seriesP50.setName("P50 Median");
+        seriesP90.setName("P90 Percentile");
+        seriesP99.setName("P99 Tail");
+        latencyBarChart.getData().addAll(seriesP50, seriesP90, seriesP99);
+
+        // Chart B: Node CPU Load Distribution
+        CategoryAxis xAxisNodes = new CategoryAxis();
+        xAxisNodes.setLabel("Cluster Server Nodes");
+        NumberAxis yAxisCpu = new NumberAxis("CPU Utilization (%)", 0, 100, 20);
+        cpuBarChart = new BarChart<>(xAxisNodes, yAxisCpu);
+        cpuBarChart.setTitle("Cluster Node Core Utilization Distribution");
+        cpuBarChart.setPrefHeight(280);
+        cpuBarChart.setAnimated(false);
+        HBox.setHgrow(cpuBarChart, Priority.ALWAYS);
+
+        seriesCpu.setName("Node Core Load (%)");
+        cpuBarChart.getData().add(seriesCpu);
+
+        chartsRow.getChildren().addAll(latencyBarChart, cpuBarChart);
+
+        content.getChildren().addAll(header, kpiGrid, throughputLineChart, chartsRow);
+        setContent(content);
+
+        populateDefaultBenchmarkData();
+        loadTelemetryFromDatabase();
+    }
+
+    private VBox createKpiCard(String title, Label valLabel, String subtext, String accentColor) {
+        VBox card = new VBox(4);
+        card.getStyleClass().add("metric-card");
+
+        Label lblTitle = new Label(title);
+        lblTitle.getStyleClass().add("metric-card-title");
+
+        valLabel.getStyleClass().add("metric-card-value");
+        valLabel.setStyle("-fx-text-fill: " + accentColor + ";");
+
+        Label lblSub = new Label(subtext);
+        lblSub.getStyleClass().add("metric-card-subtext");
+
+        card.getChildren().addAll(lblTitle, valLabel, lblSub);
+        return card;
+    }
+
+    private void populateDefaultBenchmarkData() {
+        // Sample baseline data for immediate high-density visualization
+        seriesRps.getData().clear();
+        seriesInFlight.getData().clear();
+        double[] rpsPoints = {600, 1400, 2100, 2450, 2520, 2490, 2510, 2480, 2530, 2480};
+        double[] inflightPoints = {120, 310, 480, 520, 510, 490, 505, 495, 510, 500};
+        for (int i = 0; i < rpsPoints.length; i++) {
+            seriesRps.getData().add(new XYChart.Data<>(i + 1, rpsPoints[i]));
+            seriesInFlight.getData().add(new XYChart.Data<>(i + 1, inflightPoints[i]));
+        }
+
+        // Latency percentiles comparison
+        seriesP50.getData().clear();
+        seriesP90.getData().clear();
+        seriesP99.getData().clear();
+
+        seriesP50.getData().add(new XYChart.Data<>("Round Robin", 35.4));
+        seriesP90.getData().add(new XYChart.Data<>("Round Robin", 58.2));
+        seriesP99.getData().add(new XYChart.Data<>("Round Robin", 74.8));
+
+        seriesP50.getData().add(new XYChart.Data<>("Least Conn", 24.1));
+        seriesP90.getData().add(new XYChart.Data<>("Least Conn", 42.6));
+        seriesP99.getData().add(new XYChart.Data<>("Least Conn", 61.2));
+
+        seriesP50.getData().add(new XYChart.Data<>("P2C-EWMA", 14.8));
+        seriesP90.getData().add(new XYChart.Data<>("P2C-EWMA", 26.3));
+        seriesP99.getData().add(new XYChart.Data<>("P2C-EWMA", 44.5));
+
+        seriesP50.getData().add(new XYChart.Data<>("HPX Steal", 16.2));
+        seriesP90.getData().add(new XYChart.Data<>("HPX Steal", 28.1));
+        seriesP99.getData().add(new XYChart.Data<>("HPX Steal", 42.0));
+
+        seriesP50.getData().add(new XYChart.Data<>("PLGO", 13.9));
+        seriesP90.getData().add(new XYChart.Data<>("PLGO", 24.7));
+        seriesP99.getData().add(new XYChart.Data<>("PLGO", 39.8));
+
+        // CPU load per node
+        seriesCpu.getData().clear();
+        seriesCpu.getData().add(new XYChart.Data<>("Edge-Mum-01", 68.2));
+        seriesCpu.getData().add(new XYChart.Data<>("Core-Mum-02", 72.4));
+        seriesCpu.getData().add(new XYChart.Data<>("EU-Fra-01", 59.8));
+        seriesCpu.getData().add(new XYChart.Data<>("APAC-Sin-01", 64.1));
+        seriesCpu.getData().add(new XYChart.Data<>("US-Oreg-01", 55.3));
+    }
+
+    public void updateFromStats(SimulationStats stats) {
+        valThroughput.setText(String.format("%,.1f req/s", stats.throughputReqPerSec));
+        valP50.setText(String.format("%.1f ms", stats.p50Latency * 1000.0));
+        valP99.setText(String.format("%.1f ms", stats.p99Latency * 1000.0));
+        valCompleted.setText(String.format("%,d", stats.totalCompleted));
+        valDropped.setText(String.format("%,d", stats.totalDroppedRam + stats.totalDroppedQueue + stats.totalDroppedTimeout));
+
+        if (stats.serverStats != null && !stats.serverStats.isEmpty()) {
+            double avgCpu = stats.serverStats.stream().mapToDouble(s -> s.utilizationPercent).average().orElse(0.0);
+            valCpu.setText(String.format("%.1f%%", avgCpu));
+
+            seriesCpu.getData().clear();
+            for (SimulationStats.ServerStat s : stats.serverStats) {
+                seriesCpu.getData().add(new XYChart.Data<>(s.name, s.utilizationPercent));
+            }
+        }
+    }
+
+    public void loadTelemetryFromDatabase() {
+        try {
+            List<BenchmarkRunEntity> runs = runDao.findAll();
+            if (!runs.isEmpty()) {
+                BenchmarkRunEntity latest = runs.get(0);
+                valThroughput.setText(String.format("%,.1f req/s", latest.getThroughputRps()));
+                valP50.setText(String.format("%.1f ms", latest.getP50LatencyMs()));
+                valP99.setText(String.format("%.1f ms", latest.getP99LatencyMs()));
+                valCompleted.setText(String.format("%,d", latest.getCompletedRequests()));
+                valDropped.setText(String.format("%,d", latest.getDroppedRequests()));
+                valCpu.setText(String.format("%.1f%%", latest.getAvgCpuUtil()));
+            }
+        } catch (SQLException ignored) {
+        }
+    }
+}

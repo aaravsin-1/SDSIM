@@ -1,0 +1,339 @@
+/*
+ * Scientific Obsidian Theme for JPLB Simulator
+ * High-precision dark theme inspired by Grafana observability and GNS3 network topology.
+ * Strictly zero emojis.
+ */
+
+.root {
+    -fx-base: #11141c;
+    -fx-background: #11141c;
+    -fx-control-inner-background: #181c26;
+    -fx-text-base-color: #e2e8f0;
+    -fx-font-family: "DejaVu Sans", "Segoe UI", "Helvetica Neue", sans-serif;
+    -fx-font-size: 13px;
+}
+
+/* Header & Status Bars */
+.header-bar {
+    -fx-background-color: #161a24;
+    -fx-border-color: #262c3d;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 10 16 10 16;
+}
+
+.title-label {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #00e5ff;
+}
+
+.subtitle-label {
+    -fx-font-size: 12px;
+    -fx-text-fill: #7e8b9e;
+}
+
+.status-badge-ok {
+    -fx-background-color: #0b3d26;
+    -fx-text-fill: #00e676;
+    -fx-font-weight: bold;
+    -fx-padding: 3 8 3 8;
+    -fx-background-radius: 3;
+    -fx-border-color: #00e676;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-font-size: 11px;
+}
+
+.status-badge-busy {
+    -fx-background-color: #3d2a0b;
+    -fx-text-fill: #ffaa00;
+    -fx-font-weight: bold;
+    -fx-padding: 3 8 3 8;
+    -fx-background-radius: 3;
+    -fx-border-color: #ffaa00;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-font-size: 11px;
+}
+
+.status-badge-off {
+    -fx-background-color: #3d141b;
+    -fx-text-fill: #ff5252;
+    -fx-font-weight: bold;
+    -fx-padding: 3 8 3 8;
+    -fx-background-radius: 3;
+    -fx-border-color: #ff5252;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-font-size: 11px;
+}
+
+/* Tabs */
+.tab-pane {
+    -fx-background-color: #11141c;
+}
+
+.tab-pane .tab-header-area .tab-header-background {
+    -fx-background-color: #141822;
+    -fx-border-color: #242a3a;
+    -fx-border-width: 0 0 1 0;
+}
+
+.tab {
+    -fx-background-color: #181d29;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4 4 0 0;
+    -fx-padding: 8 16 8 16;
+}
+
+.tab:selected {
+    -fx-background-color: #22293a;
+    -fx-border-color: #00e5ff transparent transparent transparent;
+    -fx-border-width: 2 0 0 0;
+}
+
+.tab .tab-label {
+    -fx-text-fill: #94a3b8;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+}
+
+.tab:selected .tab-label {
+    -fx-text-fill: #ffffff;
+}
+
+/* Buttons */
+.button {
+    -fx-background-color: #1e2433;
+    -fx-text-fill: #cbd5e1;
+    -fx-border-color: #333d54;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 6 14 6 14;
+    -fx-font-weight: 500;
+}
+
+.button:hover {
+    -fx-background-color: #283044;
+    -fx-text-fill: #ffffff;
+    -fx-border-color: #00e5ff;
+}
+
+.button:pressed {
+    -fx-background-color: #141924;
+}
+
+.button-primary {
+    -fx-background-color: #0284c7;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-border-color: #38bdf8;
+}
+
+.button-primary:hover {
+    -fx-background-color: #0369a1;
+    -fx-border-color: #7dd3fc;
+}
+
+.button-success {
+    -fx-background-color: #15803d;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-border-color: #22c55e;
+}
+
+.button-success:hover {
+    -fx-background-color: #166534;
+}
+
+.button-danger {
+    -fx-background-color: #b91c1c;
+    -fx-text-fill: #ffffff;
+    -fx-border-color: #ef4444;
+}
+
+.button-danger:hover {
+    -fx-background-color: #991b1b;
+}
+
+/* Text Inputs and ComboBox */
+.text-field, .text-area, .combo-box {
+    -fx-background-color: #181c26;
+    -fx-text-fill: #f1f5f9;
+    -fx-border-color: #2d3548;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 5 10 5 10;
+}
+
+.text-field:focused, .text-area:focused, .combo-box:focused {
+    -fx-border-color: #00e5ff;
+}
+
+.combo-box .list-cell {
+    -fx-background-color: #181c26;
+    -fx-text-fill: #f1f5f9;
+}
+
+.combo-box-popup .list-view {
+    -fx-background-color: #181c26;
+    -fx-border-color: #2d3548;
+}
+
+.combo-box-popup .list-cell:hover {
+    -fx-background-color: #283044;
+    -fx-text-fill: #00e5ff;
+}
+
+/* Tables */
+.table-view {
+    -fx-background-color: #141822;
+    -fx-border-color: #242a3a;
+    -fx-border-radius: 4;
+    -fx-table-cell-border-color: #1f2533;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #181d29;
+}
+
+.table-view .column-header {
+    -fx-background-color: #181d29;
+    -fx-border-color: #242a3a;
+    -fx-border-width: 0 1 1 0;
+    -fx-padding: 8 6 8 6;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #94a3b8;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+}
+
+.table-row-cell {
+    -fx-background-color: #141822;
+    -fx-border-color: transparent transparent #1b202d transparent;
+}
+
+.table-row-cell:odd {
+    -fx-background-color: #161b26;
+}
+
+.table-row-cell:hover {
+    -fx-background-color: #202636;
+}
+
+.table-row-cell:selected {
+    -fx-background-color: #1a324b;
+}
+
+.table-cell {
+    -fx-text-fill: #e2e8f0;
+    -fx-padding: 6 8 6 8;
+}
+
+/* Metric KPI Cards (Grafana style) */
+.metric-card {
+    -fx-background-color: #161b26;
+    -fx-border-color: #252c3d;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 12 16 12 16;
+}
+
+.metric-card:hover {
+    -fx-border-color: #00e5ff;
+}
+
+.metric-card-title {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #94a3b8;
+    -fx-text-transform: uppercase;
+}
+
+.metric-card-value {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #ffffff;
+    -fx-font-family: "DejaVu Sans Mono", monospace;
+}
+
+.metric-card-subtext {
+    -fx-font-size: 11px;
+    -fx-text-fill: #64748b;
+}
+
+/* Charts */
+.chart {
+    -fx-background-color: #161b26;
+    -fx-border-color: #252c3d;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 10;
+}
+
+.chart-plot-background {
+    -fx-background-color: #12151e;
+}
+
+.chart-title {
+    -fx-text-fill: #e2e8f0;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.axis {
+    -fx-tick-label-fill: #64748b;
+    -fx-font-size: 10px;
+}
+
+.axis-label {
+    -fx-text-fill: #94a3b8;
+    -fx-font-size: 11px;
+}
+
+.chart-legend {
+    -fx-background-color: #141822;
+    -fx-border-color: #252c3d;
+    -fx-padding: 4 8 4 8;
+}
+
+.chart-legend-item {
+    -fx-text-fill: #94a3b8;
+    -fx-font-size: 11px;
+}
+
+/* Progress Bar */
+.progress-bar .track {
+    -fx-background-color: #1e2433;
+    -fx-background-radius: 3;
+}
+
+.progress-bar .bar {
+    -fx-background-color: linear-gradient(to right, #00b4d8, #00e5ff);
+    -fx-background-radius: 3;
+}
+
+/* ScrollBars */
+.scroll-bar {
+    -fx-background-color: #141822;
+}
+
+.scroll-bar .thumb {
+    -fx-background-color: #2d3548;
+    -fx-background-radius: 4;
+}
+
+.scroll-bar .thumb:hover {
+    -fx-background-color: #3f4a64;
+}
+
+/* Terminal Console View */
+.terminal-area {
+    -fx-control-inner-background: #0d0f14;
+    -fx-font-family: "DejaVu Sans Mono", monospace;
+    -fx-font-size: 11px;
+    -fx-text-fill: #00e5ff;
+    -fx-border-color: #202636;
+}
