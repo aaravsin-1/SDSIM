@@ -1,4 +1,6 @@
 *.class
 *.idea/
-//for now we are ignoring src
+bin/
+out/
+build/
 src/
