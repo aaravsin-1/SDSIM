@@ -51,6 +51,27 @@ public class TopologyCanvasView extends BorderPane {
     private boolean isConnectingLink = false;
     private TopologyNode connectSourceNode = null;
     private final ToggleButton btnCableTool = new ToggleButton("Cable Connect Tool");
+    private ContextMenu activeContextMenu = null;
+
+    private void hideActiveContextMenu() {
+        if (activeContextMenu != null) {
+            activeContextMenu.hide();
+            activeContextMenu = null;
+        }
+    }
+
+    private void showContextMenu(ContextMenu menu, double screenX, double screenY) {
+        hideActiveContextMenu();
+        activeContextMenu = menu;
+        menu.setAutoHide(true);
+        menu.setHideOnEscape(true);
+        menu.setOnHidden(ev -> {
+            if (activeContextMenu == menu) {
+                activeContextMenu = null;
+            }
+        });
+        menu.show(canvas, screenX, screenY);
+    }
 
     // Simulation Controls
     private final ComboBox<String> algoSelector = new ComboBox<>();
@@ -871,8 +892,10 @@ public class TopologyCanvasView extends BorderPane {
         });
 
         canvas.setOnMousePressed(e -> {
+            hideActiveContextMenu();
+
             if (e.getButton() == MouseButton.SECONDARY) {
-                handleRightClick(e.getX(), e.getY());
+                handleRightClick(e);
                 return;
             }
 
@@ -950,7 +973,10 @@ public class TopologyCanvasView extends BorderPane {
         canvas.setOnMouseReleased(e -> draggedNode = null);
     }
 
-    private void handleRightClick(double x, double y) {
+    private void handleRightClick(javafx.scene.input.MouseEvent e) {
+        hideActiveContextMenu();
+        double x = e.getX();
+        double y = e.getY();
         TopologyNode targetNode = findNodeAt(x, y);
         if (targetNode != null) {
             selectedNode = targetNode;
@@ -1008,7 +1034,7 @@ public class TopologyCanvasView extends BorderPane {
             itemDel.setOnAction(ev -> deleteSelected());
 
             menu.getItems().addAll(itemConfig, new SeparatorMenuItem(), itemActive, itemDrain, itemStop, new SeparatorMenuItem(), itemDuplicate, itemDel);
-            menu.show(canvas, x + canvas.localToScreen(0, 0).getX(), y + canvas.localToScreen(0, 0).getY());
+            showContextMenu(menu, e.getScreenX(), e.getScreenY());
             return;
         }
 
@@ -1036,7 +1062,7 @@ public class TopologyCanvasView extends BorderPane {
                 itemDelLink.setOnAction(ev -> deleteSelected());
 
                 linkMenu.getItems().addAll(itemCfgLink, itemToggle, new SeparatorMenuItem(), itemDelLink);
-                linkMenu.show(canvas, x + canvas.localToScreen(0, 0).getX(), y + canvas.localToScreen(0, 0).getY());
+                showContextMenu(linkMenu, e.getScreenX(), e.getScreenY());
                 return;
             }
         }
@@ -1084,7 +1110,7 @@ public class TopologyCanvasView extends BorderPane {
         itemClear.setOnAction(ev -> clearTopology());
 
         canvasMenu.getItems().addAll(itemAddGen, itemAddLb, itemAddClient, new SeparatorMenuItem(), itemCable, new SeparatorMenuItem(), itemReset, itemClear);
-        canvasMenu.show(canvas, x + canvas.localToScreen(0, 0).getX(), y + canvas.localToScreen(0, 0).getY());
+        showContextMenu(canvasMenu, e.getScreenX(), e.getScreenY());
     }
 
     private TopologyNode findNodeAt(double x, double y) {
@@ -1128,8 +1154,9 @@ public class TopologyCanvasView extends BorderPane {
                     }
                 }
 
-                // Update animated packets
+                // Update animated packets safely without ConcurrentModificationException
                 if (!packets.isEmpty()) {
+                    List<AnimatedPacket> returnPackets = new ArrayList<>();
                     packets.removeIf(p -> {
                         p.progress += p.speed;
                         if (p.progress >= 1.0) {
@@ -1139,13 +1166,16 @@ public class TopologyCanvasView extends BorderPane {
                                 p.link.target.setTotalCompleted(p.link.target.getTotalCompleted() + 1);
                                 liveTotalCompleted++;
 
-                                // Spawn quick return packet
-                                packets.add(new AnimatedPacket(p.link, 0.05, true, false));
+                                // Schedule return packet safely
+                                returnPackets.add(new AnimatedPacket(p.link, 0.05, true, false));
                             }
                             return true;
                         }
                         return false;
                     });
+                    if (!returnPackets.isEmpty()) {
+                        packets.addAll(returnPackets);
+                    }
                     render();
                 }
 
@@ -1426,7 +1456,10 @@ public class TopologyCanvasView extends BorderPane {
                     stats.p50Latency * 1000.0, stats.p90Latency * 1000.0, stats.p99Latency * 1000.0,
                     stats.totalSimTimeSeconds
             ));
-            alert.showAndWait();
+            if (getScene() != null && getScene().getWindow() != null) {
+                alert.initOwner(getScene().getWindow());
+            }
+            alert.show();
         });
 
         task.setOnFailed(e -> {
@@ -1434,7 +1467,11 @@ public class TopologyCanvasView extends BorderPane {
             btnRunBatchSim.setDisable(false);
             simProgress.setProgress(0.0);
             log("[ERROR] Simulation failed: " + task.getException().getMessage());
-            new Alert(Alert.AlertType.ERROR, "Simulation error: " + task.getException().getMessage()).showAndWait();
+            Alert err = new Alert(Alert.AlertType.ERROR, "Simulation error: " + task.getException().getMessage());
+            if (getScene() != null && getScene().getWindow() != null) {
+                err.initOwner(getScene().getWindow());
+            }
+            err.show();
         });
 
         Thread th = new Thread(task);
@@ -1456,9 +1493,17 @@ public class TopologyCanvasView extends BorderPane {
             }
             notifyFleetModified();
             log("[DB] Synchronized all canvas server nodes to SQLite database.");
-            new Alert(Alert.AlertType.INFORMATION, "All topology server nodes synced to SQLite database.").showAndWait();
+            Alert info = new Alert(Alert.AlertType.INFORMATION, "All topology server nodes synced to SQLite database.");
+            if (getScene() != null && getScene().getWindow() != null) {
+                info.initOwner(getScene().getWindow());
+            }
+            info.show();
         } catch (SQLException ex) {
-            new Alert(Alert.AlertType.ERROR, "Database error: " + ex.getMessage()).showAndWait();
+            Alert err = new Alert(Alert.AlertType.ERROR, "Database error: " + ex.getMessage());
+            if (getScene() != null && getScene().getWindow() != null) {
+                err.initOwner(getScene().getWindow());
+            }
+            err.show();
         }
     }
 
