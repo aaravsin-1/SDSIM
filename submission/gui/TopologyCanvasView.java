@@ -1670,8 +1670,10 @@ public class TopologyCanvasView extends BorderPane {
                 String runId = "run-" + UUID.randomUUID().toString().substring(0, 8);
                 BenchmarkRunEntity runEntity = BenchmarkRunEntity.fromStats(runId, algo.getName(), stats);
                 List<RequestLogEntity> logs = new ArrayList<>();
-                int sample = Math.min(50, requests.size());
-                for (int s = 0; s < sample; s++) {
+                int targetSamples = Math.min(60, requests.size());
+                double stride = (double) requests.size() / targetSamples;
+                for (int i = 0; i < targetSamples; i++) {
+                    int s = Math.min(requests.size() - 1, (int) (i * stride));
                     Request r = requests.get(s);
                     String srvName = (r.assignedServerId > 0 && r.assignedServerId <= fleet.size())
                             ? fleet.get(r.assignedServerId - 1).name : "node-" + r.assignedServerId;

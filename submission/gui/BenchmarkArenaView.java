@@ -294,8 +294,10 @@ public class BenchmarkArenaView extends BorderPane {
 
                     // Generate request telemetry logs for atomic transaction
                     List<RequestLogEntity> logs = new ArrayList<>();
-                    int sampleSize = Math.min(100, reqs.size());
-                    for (int s = 0; s < sampleSize; s++) {
+                    int targetSamples = Math.min(60, reqs.size());
+                    double stride = (double) reqs.size() / targetSamples;
+                    for (int sIdx = 0; sIdx < targetSamples; sIdx++) {
+                        int s = Math.min(reqs.size() - 1, (int) (sIdx * stride));
                         Request r = reqs.get(s);
                         String srvName = (r.assignedServerId > 0 && r.assignedServerId <= fleet.size())
                                 ? fleet.get(r.assignedServerId - 1).name : "node-" + r.assignedServerId;
