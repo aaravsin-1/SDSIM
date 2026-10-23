@@ -1,339 +1,354 @@
 /*
- * Scientific Obsidian Theme for JPLB Simulator
- * High-precision dark theme inspired by Grafana observability and GNS3 network topology.
+ * Scientific Enterprise Appliance Theme
+ * Exact visual aesthetics of Barracuda Load Balancer 640 & Laboratory Instruments.
+ * Clean, high-contrast, technical, non-trendy.
  * Strictly zero emojis.
  */
 
 .root {
-    -fx-base: #11141c;
-    -fx-background: #11141c;
-    -fx-control-inner-background: #181c26;
-    -fx-text-base-color: #e2e8f0;
-    -fx-font-family: "DejaVu Sans", "Segoe UI", "Helvetica Neue", sans-serif;
-    -fx-font-size: 13px;
-}
-
-/* Header & Status Bars */
-.header-bar {
-    -fx-background-color: #161a24;
-    -fx-border-color: #262c3d;
-    -fx-border-width: 0 0 1 0;
-    -fx-padding: 10 16 10 16;
-}
-
-.title-label {
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
-    -fx-text-fill: #00e5ff;
-}
-
-.subtitle-label {
+    -fx-base: #e9edf2;
+    -fx-background: #e9edf2;
+    -fx-control-inner-background: #ffffff;
+    -fx-text-base-color: #212529;
+    -fx-font-family: "DejaVu Sans", "Helvetica Neue", "Arial", sans-serif;
     -fx-font-size: 12px;
-    -fx-text-fill: #7e8b9e;
 }
 
-.status-badge-ok {
-    -fx-background-color: #0b3d26;
-    -fx-text-fill: #00e676;
+/* Master Appliance Top Header */
+.appliance-masthead {
+    -fx-background-color: linear-gradient(to bottom, #ffffff 0%, #e6eef5 100%);
+    -fx-border-color: #004b77;
+    -fx-border-width: 0 0 2 0;
+    -fx-padding: 8 16 8 16;
+}
+
+.appliance-logo-text {
+    -fx-font-family: "Arial", sans-serif;
+    -fx-font-size: 18px;
     -fx-font-weight: bold;
-    -fx-padding: 3 8 3 8;
-    -fx-background-radius: 3;
-    -fx-border-color: #00e676;
-    -fx-border-width: 1;
-    -fx-border-radius: 3;
-    -fx-font-size: 11px;
+    -fx-text-fill: #005a9c;
 }
 
-.status-badge-busy {
-    -fx-background-color: #3d2a0b;
-    -fx-text-fill: #ffaa00;
+.appliance-model-badge {
+    -fx-font-size: 11px;
     -fx-font-weight: bold;
-    -fx-padding: 3 8 3 8;
-    -fx-background-radius: 3;
-    -fx-border-color: #ffaa00;
-    -fx-border-width: 1;
-    -fx-border-radius: 3;
-    -fx-font-size: 11px;
+    -fx-text-fill: #ffffff;
+    -fx-background-color: #005a9c;
+    -fx-padding: 2 6 2 6;
+    -fx-background-radius: 2;
 }
 
-.status-badge-off {
-    -fx-background-color: #3d141b;
-    -fx-text-fill: #ff5252;
+.appliance-user-text {
+    -fx-font-size: 11px;
+    -fx-text-fill: #495057;
+}
+
+/* Primary Tier Navigation Bar */
+.primary-nav-bar {
+    -fx-background-color: #005a9c;
+    -fx-padding: 0 10 0 10;
+}
+
+.primary-tab-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #ffffff;
     -fx-font-weight: bold;
-    -fx-padding: 3 8 3 8;
-    -fx-background-radius: 3;
-    -fx-border-color: #ff5252;
-    -fx-border-width: 1;
-    -fx-border-radius: 3;
     -fx-font-size: 11px;
+    -fx-padding: 6 14 6 14;
+    -fx-border-width: 0;
+    -fx-background-radius: 0;
 }
 
-/* Tabs */
+.primary-tab-button:hover {
+    -fx-background-color: #00467a;
+}
+
+.primary-tab-button:selected {
+    -fx-background-color: #00365e;
+}
+
+/* Secondary Tier Navigation / Sub-Tabs */
+.secondary-nav-bar {
+    -fx-background-color: #dce7f0;
+    -fx-border-color: #b8cddc;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 3 8 3 8;
+}
+
+/* TabPane (Scientific Appliance Style) */
 .tab-pane {
-    -fx-background-color: #11141c;
+    -fx-background-color: #e9edf2;
+}
+
+.tab-pane .tab-header-area {
+    -fx-padding: 0 0 0 8;
 }
 
 .tab-pane .tab-header-area .tab-header-background {
-    -fx-background-color: #141822;
-    -fx-border-color: #242a3a;
+    -fx-background-color: #005a9c;
+    -fx-border-color: #00467a;
     -fx-border-width: 0 0 1 0;
 }
 
 .tab {
-    -fx-background-color: #181d29;
+    -fx-background-color: #006699;
     -fx-background-insets: 0;
-    -fx-background-radius: 4 4 0 0;
-    -fx-padding: 8 16 8 16;
+    -fx-background-radius: 3 3 0 0;
+    -fx-padding: 6 16 6 16;
+    -fx-border-color: #004b77;
+    -fx-border-width: 1 1 0 1;
 }
 
 .tab:selected {
-    -fx-background-color: #22293a;
-    -fx-border-color: #00e5ff transparent transparent transparent;
-    -fx-border-width: 2 0 0 0;
+    -fx-background-color: #ffffff;
+    -fx-border-color: #00365e #00365e transparent #00365e;
+    -fx-border-width: 2 1 0 1;
 }
 
 .tab .tab-label {
-    -fx-text-fill: #94a3b8;
-    -fx-font-weight: bold;
-    -fx-font-size: 13px;
-}
-
-.tab:selected .tab-label {
     -fx-text-fill: #ffffff;
-}
-
-/* Buttons */
-.button {
-    -fx-background-color: #1e2433;
-    -fx-text-fill: #cbd5e1;
-    -fx-border-color: #333d54;
-    -fx-border-radius: 4;
-    -fx-background-radius: 4;
-    -fx-padding: 6 14 6 14;
-    -fx-font-weight: 500;
-}
-
-.button:hover {
-    -fx-background-color: #283044;
-    -fx-text-fill: #ffffff;
-    -fx-border-color: #00e5ff;
-}
-
-.button:pressed {
-    -fx-background-color: #141924;
-}
-
-.button-primary {
-    -fx-background-color: #0284c7;
-    -fx-text-fill: #ffffff;
-    -fx-font-weight: bold;
-    -fx-border-color: #38bdf8;
-}
-
-.button-primary:hover {
-    -fx-background-color: #0369a1;
-    -fx-border-color: #7dd3fc;
-}
-
-.button-success {
-    -fx-background-color: #15803d;
-    -fx-text-fill: #ffffff;
-    -fx-font-weight: bold;
-    -fx-border-color: #22c55e;
-}
-
-.button-success:hover {
-    -fx-background-color: #166534;
-}
-
-.button-danger {
-    -fx-background-color: #b91c1c;
-    -fx-text-fill: #ffffff;
-    -fx-border-color: #ef4444;
-}
-
-.button-danger:hover {
-    -fx-background-color: #991b1b;
-}
-
-/* Text Inputs and ComboBox */
-.text-field, .text-area, .combo-box {
-    -fx-background-color: #181c26;
-    -fx-text-fill: #f1f5f9;
-    -fx-border-color: #2d3548;
-    -fx-border-radius: 4;
-    -fx-background-radius: 4;
-    -fx-padding: 5 10 5 10;
-}
-
-.text-field:focused, .text-area:focused, .combo-box:focused {
-    -fx-border-color: #00e5ff;
-}
-
-.combo-box .list-cell {
-    -fx-background-color: #181c26;
-    -fx-text-fill: #f1f5f9;
-}
-
-.combo-box-popup .list-view {
-    -fx-background-color: #181c26;
-    -fx-border-color: #2d3548;
-}
-
-.combo-box-popup .list-cell:hover {
-    -fx-background-color: #283044;
-    -fx-text-fill: #00e5ff;
-}
-
-/* Tables */
-.table-view {
-    -fx-background-color: #141822;
-    -fx-border-color: #242a3a;
-    -fx-border-radius: 4;
-    -fx-table-cell-border-color: #1f2533;
-}
-
-.table-view .column-header-background {
-    -fx-background-color: #181d29;
-}
-
-.table-view .column-header {
-    -fx-background-color: #181d29;
-    -fx-border-color: #242a3a;
-    -fx-border-width: 0 1 1 0;
-    -fx-padding: 8 6 8 6;
-}
-
-.table-view .column-header .label {
-    -fx-text-fill: #94a3b8;
     -fx-font-weight: bold;
     -fx-font-size: 12px;
 }
 
+.tab:selected .tab-label {
+    -fx-text-fill: #005a9c;
+}
+
+/* Scientific Box / Section Panel (Barracuda Card Style) */
+.scientific-panel {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #005a9c;
+    -fx-border-width: 1;
+    -fx-border-radius: 0;
+    -fx-background-radius: 0;
+}
+
+.scientific-panel-header {
+    -fx-background-color: #005a9c;
+    -fx-padding: 4 10 4 10;
+}
+
+.scientific-panel-title {
+    -fx-font-family: "Arial", sans-serif;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #ffffff;
+}
+
+/* Classic Scientific TableView */
+.table-view {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #005a9c;
+    -fx-border-width: 1;
+    -fx-border-radius: 0;
+    -fx-table-cell-border-color: #d1dde8;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #005a9c;
+}
+
+.table-view .column-header {
+    -fx-background-color: #005a9c;
+    -fx-border-color: #004b77;
+    -fx-border-width: 0 1 1 0;
+    -fx-padding: 5 6 5 6;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-font-size: 11px;
+}
+
 .table-row-cell {
-    -fx-background-color: #141822;
-    -fx-border-color: transparent transparent #1b202d transparent;
+    -fx-background-color: #ffffff;
+    -fx-border-color: transparent transparent #e2ecf5 transparent;
 }
 
 .table-row-cell:odd {
-    -fx-background-color: #161b26;
+    -fx-background-color: #f5f9fc;
 }
 
 .table-row-cell:hover {
-    -fx-background-color: #202636;
+    -fx-background-color: #e5f1fa;
 }
 
 .table-row-cell:selected {
-    -fx-background-color: #1a324b;
+    -fx-background-color: #cce4f7;
 }
 
 .table-cell {
-    -fx-text-fill: #e2e8f0;
-    -fx-padding: 6 8 6 8;
-}
-
-/* Metric KPI Cards (Grafana style) */
-.metric-card {
-    -fx-background-color: #161b26;
-    -fx-border-color: #252c3d;
-    -fx-border-radius: 6;
-    -fx-background-radius: 6;
-    -fx-padding: 12 16 12 16;
-}
-
-.metric-card:hover {
-    -fx-border-color: #00e5ff;
-}
-
-.metric-card-title {
+    -fx-text-fill: #212529;
+    -fx-padding: 4 6 4 6;
     -fx-font-size: 11px;
-    -fx-font-weight: bold;
-    -fx-text-fill: #94a3b8;
-    -fx-text-transform: uppercase;
 }
 
-.metric-card-value {
-    -fx-font-size: 22px;
+/* Classic Form Controls */
+.button {
+    -fx-background-color: linear-gradient(to bottom, #fdfdfd 0%, #e2e8f0 100%);
+    -fx-text-fill: #1e3a5f;
+    -fx-border-color: #8da4be;
+    -fx-border-radius: 2;
+    -fx-background-radius: 2;
+    -fx-padding: 4 12 4 12;
     -fx-font-weight: bold;
+    -fx-font-size: 11px;
+}
+
+.button:hover {
+    -fx-background-color: linear-gradient(to bottom, #ffffff 0%, #d4e0ed 100%);
+    -fx-border-color: #005a9c;
+}
+
+.button:pressed {
+    -fx-background-color: #cbd8e6;
+}
+
+.button-primary {
+    -fx-background-color: linear-gradient(to bottom, #0073ae 0%, #00507d 100%);
     -fx-text-fill: #ffffff;
-    -fx-font-family: "DejaVu Sans Mono", monospace;
+    -fx-border-color: #003657;
 }
 
-.metric-card-subtext {
+.button-primary:hover {
+    -fx-background-color: linear-gradient(to bottom, #0082c4 0%, #005a8c 100%);
+}
+
+.button-success {
+    -fx-background-color: linear-gradient(to bottom, #2da84e 0%, #1c7c34 100%);
+    -fx-text-fill: #ffffff;
+    -fx-border-color: #145925;
+}
+
+.button-success:hover {
+    -fx-background-color: linear-gradient(to bottom, #34bc58 0%, #208e3c 100%);
+}
+
+.button-danger {
+    -fx-background-color: linear-gradient(to bottom, #d9534f 0%, #b52b27 100%);
+    -fx-text-fill: #ffffff;
+    -fx-border-color: #8c1e1a;
+}
+
+.button-danger:hover {
+    -fx-background-color: linear-gradient(to bottom, #e36460 0%, #c4322e 100%);
+}
+
+.text-field, .text-area, .combo-box {
+    -fx-background-color: #ffffff;
+    -fx-text-fill: #212529;
+    -fx-border-color: #8da4be;
+    -fx-border-radius: 2;
+    -fx-background-radius: 2;
+    -fx-padding: 4 6 4 6;
     -fx-font-size: 11px;
-    -fx-text-fill: #64748b;
 }
 
-/* Charts */
-.chart {
-    -fx-background-color: #161b26;
-    -fx-border-color: #252c3d;
-    -fx-border-radius: 6;
-    -fx-background-radius: 6;
-    -fx-padding: 10;
+.text-field:focused, .text-area:focused, .combo-box:focused {
+    -fx-border-color: #005a9c;
 }
 
-.chart-plot-background {
-    -fx-background-color: #12151e;
-}
-
-.chart-title {
-    -fx-text-fill: #e2e8f0;
-    -fx-font-size: 13px;
+/* Status Indicators */
+.status-badge-ok {
+    -fx-background-color: #e8f5e9;
+    -fx-text-fill: #1b5e20;
     -fx-font-weight: bold;
-}
-
-.axis {
-    -fx-tick-label-fill: #64748b;
+    -fx-padding: 2 6 2 6;
+    -fx-border-color: #81c784;
+    -fx-border-width: 1;
     -fx-font-size: 10px;
 }
 
+.status-badge-busy {
+    -fx-background-color: #fff8e1;
+    -fx-text-fill: #b78103;
+    -fx-font-weight: bold;
+    -fx-padding: 2 6 2 6;
+    -fx-border-color: #ffd54f;
+    -fx-border-width: 1;
+    -fx-font-size: 10px;
+}
+
+.status-badge-off {
+    -fx-background-color: #ffebee;
+    -fx-text-fill: #b71c1c;
+    -fx-font-weight: bold;
+    -fx-padding: 2 6 2 6;
+    -fx-border-color: #e57373;
+    -fx-border-width: 1;
+    -fx-font-size: 10px;
+}
+
+/* Green Segmented Hardware Capacity Bar */
+.hardware-bar {
+    -fx-accent: #2e7d32;
+}
+
+.hardware-bar .track {
+    -fx-background-color: #dbe4ec;
+    -fx-background-radius: 0;
+}
+
+.hardware-bar .bar {
+    -fx-background-color: linear-gradient(to bottom, #4caf50 0%, #2e7d32 100%);
+    -fx-background-radius: 0;
+    -fx-border-color: #1b5e20;
+    -fx-border-width: 0.5;
+}
+
+/* Scientific Charts (Laboratory Style) */
+.chart {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #b8cddc;
+    -fx-border-width: 1;
+    -fx-border-radius: 0;
+    -fx-padding: 8;
+}
+
+.chart-plot-background {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #b0c4de;
+    -fx-border-width: 1;
+}
+
+.chart-title {
+    -fx-text-fill: #005a9c;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-font-family: "Arial", sans-serif;
+}
+
+.axis {
+    -fx-tick-label-fill: #495057;
+    -fx-font-size: 9px;
+}
+
 .axis-label {
-    -fx-text-fill: #94a3b8;
-    -fx-font-size: 11px;
+    -fx-text-fill: #212529;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
 }
 
 .chart-legend {
-    -fx-background-color: #141822;
-    -fx-border-color: #252c3d;
-    -fx-padding: 4 8 4 8;
+    -fx-background-color: #f4f8fb;
+    -fx-border-color: #cddbe8;
+    -fx-border-width: 1;
+    -fx-padding: 3 8 3 8;
 }
 
 .chart-legend-item {
-    -fx-text-fill: #94a3b8;
-    -fx-font-size: 11px;
+    -fx-text-fill: #333333;
+    -fx-font-size: 10px;
 }
 
-/* Progress Bar */
-.progress-bar .track {
-    -fx-background-color: #1e2433;
-    -fx-background-radius: 3;
-}
-
-.progress-bar .bar {
-    -fx-background-color: linear-gradient(to right, #00b4d8, #00e5ff);
-    -fx-background-radius: 3;
-}
-
-/* ScrollBars */
-.scroll-bar {
-    -fx-background-color: #141822;
-}
-
-.scroll-bar .thumb {
-    -fx-background-color: #2d3548;
-    -fx-background-radius: 4;
-}
-
-.scroll-bar .thumb:hover {
-    -fx-background-color: #3f4a64;
-}
-
-/* Terminal Console View */
+/* Scientific Terminal Console Dock */
 .terminal-area {
-    -fx-control-inner-background: #0d0f14;
+    -fx-control-inner-background: #ffffff;
     -fx-font-family: "DejaVu Sans Mono", monospace;
     -fx-font-size: 11px;
-    -fx-text-fill: #00e5ff;
-    -fx-border-color: #202636;
+    -fx-text-fill: #1a365d;
+    -fx-border-color: #005a9c;
+    -fx-border-width: 1;
 }

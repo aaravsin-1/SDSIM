@@ -47,7 +47,7 @@ public class BarracudaFleetView extends BorderPane {
 
     public BarracudaFleetView() {
         setPadding(new Insets(12));
-        setStyle("-fx-background-color: #11141c;");
+        setStyle("-fx-background-color: #e9edf2;");
 
         setTop(createApplianceHeaderAndHud());
         setCenter(createTableArea());
@@ -57,20 +57,19 @@ public class BarracudaFleetView extends BorderPane {
     }
 
     private VBox createApplianceHeaderAndHud() {
-        VBox topBox = new VBox(10);
-        topBox.setPadding(new Insets(0, 0, 12, 0));
+        VBox topBox = new VBox(8);
+        topBox.setPadding(new Insets(0, 0, 8, 0));
 
-        // Appliance Top Bar
+        // Appliance Top Sub-Header
         HBox header = new HBox(12);
         header.setAlignment(Pos.CENTER_LEFT);
-        header.getStyleClass().add("header-bar");
+        header.setStyle("-fx-background-color: #dce7f0; -fx-border-color: #b8cddc; -fx-border-width: 0 0 1 0; -fx-padding: 6 12 6 12;");
 
-        Label brand = new Label("JPLB ENTERPRISE LOAD BALANCER 1000");
-        brand.getStyleClass().add("title-label");
-        brand.setStyle("-fx-font-size: 15px; -fx-text-fill: #00e5ff; -fx-font-weight: bold;");
+        Label brand = new Label("SERVER HEALTH & REAL SERVERS");
+        brand.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 13px; -fx-text-fill: #005a9c; -fx-font-weight: bold;");
 
-        Label mode = new Label("[ HIGH-AVAILABILITY CLUSTER CONTROLLER ]");
-        mode.setStyle("-fx-font-size: 11px; -fx-text-fill: #64748b;");
+        Label mode = new Label("[ VIRTUAL IP: 10.0.0.1 - SERVICE PORTS: 80, 443 ]");
+        mode.setStyle("-fx-font-size: 11px; -fx-text-fill: #495057;");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -84,19 +83,19 @@ public class BarracudaFleetView extends BorderPane {
 
         header.getChildren().addAll(brand, mode, spacer, btnRefresh, btnSeed);
 
-        // Telemetry Grid (Inspired by Barracuda Load Balancer 640 UI)
+        // Telemetry Grid (Exact Barracuda Load Balancer 640 Performance Statistics Panel)
         GridPane hud = new GridPane();
         hud.setHgap(16);
         hud.setVgap(8);
         hud.setPadding(new Insets(10, 14, 10, 14));
-        hud.setStyle("-fx-background-color: #161b26; -fx-border-color: #252c3d; -fx-border-radius: 6; -fx-background-radius: 6;");
+        hud.setStyle("-fx-background-color: #ffffff; -fx-border-color: #005a9c; -fx-border-width: 1;");
 
         // Column 1: Operating Servers
         Label lblOp = new Label("Active Fleet Nodes:");
-        lblOp.setStyle("-fx-font-weight: bold; -fx-text-fill: #94a3b8; -fx-font-size: 11px;");
+        lblOp.setStyle("-fx-font-weight: bold; -fx-text-fill: #495057; -fx-font-size: 11px;");
         operatingServersBar.setPrefWidth(140);
-        operatingServersBar.setStyle("-fx-accent: #00e676;");
-        operatingServersVal.setStyle("-fx-font-weight: bold; -fx-text-fill: #00e676; -fx-font-family: monospace;");
+        operatingServersBar.getStyleClass().add("hardware-bar");
+        operatingServersVal.setStyle("-fx-font-weight: bold; -fx-text-fill: #1b5e20; -fx-font-family: monospace;");
         HBox opBox = new HBox(8, operatingServersBar, operatingServersVal);
         opBox.setAlignment(Pos.CENTER_LEFT);
 
@@ -105,13 +104,13 @@ public class BarracudaFleetView extends BorderPane {
 
         // Column 2: System Load & Fan Speed
         Label lblLoad = new Label("System Load: ");
-        lblLoad.setStyle("-fx-font-weight: bold; -fx-text-fill: #94a3b8; -fx-font-size: 11px;");
-        systemLoadVal.setStyle("-fx-text-fill: #38bdf8; -fx-font-weight: bold;");
+        lblLoad.setStyle("-fx-font-weight: bold; -fx-text-fill: #495057; -fx-font-size: 11px;");
+        systemLoadVal.setStyle("-fx-text-fill: #005a9c; -fx-font-weight: bold;");
         HBox loadBox = new HBox(4, lblLoad, systemLoadVal);
 
         Label lblFan = new Label("Cooling Fans: ");
-        lblFan.setStyle("-fx-font-weight: bold; -fx-text-fill: #94a3b8; -fx-font-size: 11px;");
-        fanSpeedVal.setStyle("-fx-text-fill: #38bdf8; -fx-font-family: monospace;");
+        lblFan.setStyle("-fx-font-weight: bold; -fx-text-fill: #495057; -fx-font-size: 11px;");
+        fanSpeedVal.setStyle("-fx-text-fill: #005a9c; -fx-font-family: monospace;");
         HBox fanBox = new HBox(4, lblFan, fanSpeedVal);
 
         hud.add(loadBox, 1, 0);
@@ -119,24 +118,24 @@ public class BarracudaFleetView extends BorderPane {
 
         // Column 3: CPU Temp & Firmware
         Label lblTemp = new Label("Chassis Temp: ");
-        lblTemp.setStyle("-fx-font-weight: bold; -fx-text-fill: #94a3b8; -fx-font-size: 11px;");
-        cpuTempVal.setStyle("-fx-text-fill: #34d399; -fx-font-weight: bold;");
+        lblTemp.setStyle("-fx-font-weight: bold; -fx-text-fill: #495057; -fx-font-size: 11px;");
+        cpuTempVal.setStyle("-fx-text-fill: #1b5e20; -fx-font-weight: bold;");
         HBox tempBox = new HBox(4, lblTemp, cpuTempVal);
 
-        Label lblVip = new Label("Virtual IP: 10.0.0.1 (Ports: 80, 443, 8080)");
-        lblVip.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 11px;");
+        Label lblVip = new Label("Virtual IP: 10.0.0.1 (Ports: 80, 443)");
+        lblVip.setStyle("-fx-text-fill: #495057; -fx-font-size: 11px;");
 
         hud.add(tempBox, 2, 0);
         hud.add(lblVip, 2, 1);
 
         // Column 4: Physical Ethernet NIC Ports (Ports 1-8 LEDs)
         Label lblPorts = new Label("Physical NIC Interfaces:");
-        lblPorts.setStyle("-fx-font-weight: bold; -fx-text-fill: #94a3b8; -fx-font-size: 11px;");
+        lblPorts.setStyle("-fx-font-weight: bold; -fx-text-fill: #495057; -fx-font-size: 11px;");
         HBox portsBox = new HBox(4);
         for (int p = 1; p <= 8; p++) {
             Label led = new Label("P" + p);
-            led.setStyle("-fx-background-color: #0b3d26; -fx-text-fill: #00e676; -fx-font-size: 9px; " +
-                    "-fx-font-weight: bold; -fx-padding: 2 4 2 4; -fx-background-radius: 2; -fx-border-color: #00e676; -fx-border-width: 0.5;");
+            led.setStyle("-fx-background-color: #2e7d32; -fx-text-fill: #ffffff; -fx-font-size: 9px; " +
+                    "-fx-font-weight: bold; -fx-padding: 3 5 3 5; -fx-background-radius: 2; -fx-border-color: #1b5e20; -fx-border-width: 1;");
             portsBox.getChildren().add(led);
         }
 

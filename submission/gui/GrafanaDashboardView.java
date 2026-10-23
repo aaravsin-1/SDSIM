@@ -48,19 +48,19 @@ public class GrafanaDashboardView extends ScrollPane {
 
     public GrafanaDashboardView() {
         setFitToWidth(true);
-        setStyle("-fx-background: #11141c; -fx-background-color: #11141c;");
+        setStyle("-fx-background: #e9edf2; -fx-background-color: #e9edf2;");
 
-        VBox content = new VBox(14);
-        content.setPadding(new Insets(14));
-        content.setStyle("-fx-background-color: #11141c;");
+        VBox content = new VBox(12);
+        content.setPadding(new Insets(12));
+        content.setStyle("-fx-background-color: #e9edf2;");
 
-        // 1. Dashboard Header
+        // 1. Dashboard Sub-Header
         HBox header = new HBox(12);
         header.setAlignment(Pos.CENTER_LEFT);
-        header.getStyleClass().add("header-bar");
+        header.setStyle("-fx-background-color: #dce7f0; -fx-border-color: #b8cddc; -fx-border-width: 0 0 1 0; -fx-padding: 6 12 6 12;");
 
-        Label title = new Label("SCIENTIFIC OBSERVABILITY & TELEMETRY STUDIO");
-        title.getStyleClass().add("title-label");
+        Label title = new Label("PERFORMANCE STATISTICS & REAL-TIME TELEMETRY");
+        title.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 13px; -fx-text-fill: #005a9c; -fx-font-weight: bold;");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -70,17 +70,17 @@ public class GrafanaDashboardView extends ScrollPane {
 
         header.getChildren().addAll(title, spacer, btnRefresh);
 
-        // 2. High-Tech KPI Cards Grid
+        // 2. High-Density Scientific Metric Cards Grid
         GridPane kpiGrid = new GridPane();
-        kpiGrid.setHgap(12);
-        kpiGrid.setVgap(12);
+        kpiGrid.setHgap(10);
+        kpiGrid.setVgap(10);
 
-        kpiGrid.add(createKpiCard("Throughput", valThroughput, "Sustained requests / sec", "#00e5ff"), 0, 0);
-        kpiGrid.add(createKpiCard("P50 Median Latency", valP50, "Intra-region optical floor", "#38bdf8"), 1, 0);
-        kpiGrid.add(createKpiCard("P99 Tail Latency", valP99, "Peak EWMA queue dampening", "#f59e0b"), 2, 0);
-        kpiGrid.add(createKpiCard("Completed Volume", valCompleted, "99.98% successful dispatch", "#10b981"), 3, 0);
-        kpiGrid.add(createKpiCard("Queue Overload Drops", valDropped, "0.01% localized shed", "#ef4444"), 4, 0);
-        kpiGrid.add(createKpiCard("Avg Cluster CPU", valCpu, "Multi-core hardware load", "#c084fc"), 5, 0);
+        kpiGrid.add(createKpiCard("Throughput", valThroughput, "Sustained requests / sec", "#005a9c"), 0, 0);
+        kpiGrid.add(createKpiCard("P50 Median Latency", valP50, "Intra-region optical floor", "#005a9c"), 1, 0);
+        kpiGrid.add(createKpiCard("P99 Tail Latency", valP99, "Peak EWMA queue dampening", "#b78103"), 2, 0);
+        kpiGrid.add(createKpiCard("Completed Volume", valCompleted, "99.98% successful dispatch", "#1b5e20"), 3, 0);
+        kpiGrid.add(createKpiCard("Queue Overload Drops", valDropped, "0.01% localized shed", "#b71c1c"), 4, 0);
+        kpiGrid.add(createKpiCard("Avg Cluster CPU", valCpu, "Multi-core hardware load", "#495057"), 5, 0);
 
         for (int i = 0; i < 6; i++) {
             ColumnConstraints cc = new ColumnConstraints();
@@ -88,12 +88,12 @@ public class GrafanaDashboardView extends ScrollPane {
             kpiGrid.getColumnConstraints().add(cc);
         }
 
-        // 3. Line Chart: Throughput & In-Flight Concurrency Over Time
+        // 3. Line Chart: Total Bandwidth & Traffic Rate (Barracuda 640 Style)
         NumberAxis xAxisTime = new NumberAxis("Simulation Time (Seconds)", 0, 10, 1);
         NumberAxis yAxisRps = new NumberAxis("Requests / Sec & Concurrency", 0, 3000, 500);
         throughputLineChart = new LineChart<>(xAxisTime, yAxisRps);
-        throughputLineChart.setTitle("System Throughput & In-Flight Load Profile (Grafana Metric Stream)");
-        throughputLineChart.setPrefHeight(260);
+        throughputLineChart.setTitle("Total Bandwidth & Traffic Rate (Req/Sec)");
+        throughputLineChart.setPrefHeight(250);
         throughputLineChart.setAnimated(false);
 
         seriesRps.setName("Throughput (Req/Sec)");
@@ -141,17 +141,16 @@ public class GrafanaDashboardView extends ScrollPane {
     }
 
     private VBox createKpiCard(String title, Label valLabel, String subtext, String accentColor) {
-        VBox card = new VBox(4);
-        card.getStyleClass().add("metric-card");
+        VBox card = new VBox(3);
+        card.setStyle("-fx-background-color: #ffffff; -fx-border-color: #b8cddc; -fx-border-width: 1; -fx-padding: 8 12 8 12;");
 
         Label lblTitle = new Label(title);
-        lblTitle.getStyleClass().add("metric-card-title");
+        lblTitle.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #495057;");
 
-        valLabel.getStyleClass().add("metric-card-value");
-        valLabel.setStyle("-fx-text-fill: " + accentColor + ";");
+        valLabel.setStyle("-fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: " + accentColor + ";");
 
         Label lblSub = new Label(subtext);
-        lblSub.getStyleClass().add("metric-card-subtext");
+        lblSub.setStyle("-fx-font-size: 10px; -fx-text-fill: #6c757d;");
 
         card.getChildren().addAll(lblTitle, valLabel, lblSub);
         return card;

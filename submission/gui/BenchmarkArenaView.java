@@ -46,7 +46,7 @@ public class BenchmarkArenaView extends BorderPane {
 
     public BenchmarkArenaView() {
         setPadding(new Insets(12));
-        setStyle("-fx-background-color: #11141c;");
+        setStyle("-fx-background-color: #e9edf2;");
 
         setTop(createControlPanel());
         setCenter(createHistoricalRunsTable());
@@ -55,15 +55,15 @@ public class BenchmarkArenaView extends BorderPane {
     }
 
     private VBox createControlPanel() {
-        VBox box = new VBox(10);
-        box.setPadding(new Insets(0, 0, 12, 0));
+        VBox box = new VBox(8);
+        box.setPadding(new Insets(0, 0, 8, 0));
 
         HBox header = new HBox(12);
         header.setAlignment(Pos.CENTER_LEFT);
-        header.getStyleClass().add("header-bar");
+        header.setStyle("-fx-background-color: #dce7f0; -fx-border-color: #b8cddc; -fx-border-width: 0 0 1 0; -fx-padding: 6 12 6 12;");
 
-        Label title = new Label("ALGORITHM BENCHMARK ARENA");
-        title.getStyleClass().add("title-label");
+        Label title = new Label("ALGORITHM BENCHMARK & VERIFICATION ARENA");
+        title.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 13px; -fx-text-fill: #005a9c; -fx-font-weight: bold;");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -78,7 +78,7 @@ public class BenchmarkArenaView extends BorderPane {
         grid.setHgap(16);
         grid.setVgap(10);
         grid.setPadding(new Insets(12));
-        grid.setStyle("-fx-background-color: #161b26; -fx-border-color: #252c3d; -fx-border-radius: 6; -fx-background-radius: 6;");
+        grid.setStyle("-fx-background-color: #ffffff; -fx-border-color: #005a9c; -fx-border-width: 1;");
 
         // Select all SOTA by default
         cbP2c.setSelected(true);
@@ -333,10 +333,10 @@ public class BenchmarkArenaView extends BorderPane {
 
         VBox root = new VBox(10);
         root.setPadding(new Insets(12));
-        root.setStyle("-fx-background-color: #11141c;");
+        root.setStyle("-fx-background-color: #e9edf2;");
 
         Label header = new Label("Logged Requests (SQLite request_logs Table - Committed via Transaction)");
-        header.getStyleClass().add("title-label");
+        header.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 13px; -fx-text-fill: #005a9c; -fx-font-weight: bold;");
 
         TableView<RequestLogEntity> logTable = new TableView<>();
 

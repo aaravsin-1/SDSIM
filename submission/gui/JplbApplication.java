@@ -12,19 +12,14 @@ import submission.db.DatabaseManager;
 
 /**
  * Main JavaFX Application for JPLB (Java Parallel Load Balancer).
- * Fulfills all Unit 5 JavaFX Requirements:
+ * Styled as the Barracuda Load Balancer 640 Scientific Appliance.
+ * Fulfills Unit 5 JavaFX Requirements:
  * - Application lifecycle: init(), start(), stop()
  * - Primary windows using Stage
  * - Layout Management: BorderPane, VBox, HBox, GridPane, StackPane
  * - UI Controls & Events: Label, TextField, Button, TextArea, CheckBox, ComboBox, TableView
  * - Event handlers & listeners
  * - Input validation & Alert dialogs
- *
- * Integrates:
- * 1. GNS3-style Interactive Network Topology Studio
- * 2. Barracuda-style Appliance Fleet Management & Hardware Telemetry
- * 3. Grafana-style Observability Dashboard with Line & Bar Charts
- * 4. Algorithm Benchmark Arena with SQLite Transactional Storage
  */
 public class JplbApplication extends Application {
 
@@ -39,20 +34,19 @@ public class JplbApplication extends Application {
 
     @Override
     public void init() throws Exception {
-        // Lifecycle init() callback: establish database schema and connection pool
         DatabaseManager.getInstance().initializeSchema();
     }
 
     @Override
     public void start(Stage primaryStage) {
-        primaryStage.setTitle("JPLB Scientific Telemetry & Server Simulation Studio");
+        primaryStage.setTitle("Barracuda Networks Load Balancer 640 - Scientific Simulation Edition");
 
         BorderPane root = new BorderPane();
-        root.setStyle("-fx-background-color: #11141c;");
+        root.setStyle("-fx-background-color: #e9edf2;");
 
-        // Top: MenuBar & System Header
+        // Top: Appliance Masthead + Tier Navigation + MenuBar
         VBox topContainer = new VBox();
-        topContainer.getChildren().addAll(createMenuBar(primaryStage), createHeaderBar());
+        topContainer.getChildren().addAll(createMenuBar(primaryStage), createApplianceMasthead(), createPrimaryNavBar());
         root.setTop(topContainer);
 
         // Center: TabPane housing all major studios
@@ -64,10 +58,10 @@ public class JplbApplication extends Application {
         grafanaView = new GrafanaDashboardView();
         benchmarkView = new BenchmarkArenaView();
 
-        Tab tabTopology = new Tab("GNS3 Topology Studio", topologyView);
-        Tab tabFleet = new Tab("Barracuda Appliance Fleet", fleetView);
-        Tab tabGrafana = new Tab("Grafana Observability & Charts", grafanaView);
-        Tab tabBenchmark = new Tab("Algorithm Benchmark Arena", benchmarkView);
+        Tab tabTopology = new Tab("Status (GNS3 Topology)", topologyView);
+        Tab tabFleet = new Tab("Server Health (Fleet Manager)", fleetView);
+        Tab tabGrafana = new Tab("Performance Statistics (Telemetry)", grafanaView);
+        Tab tabBenchmark = new Tab("Benchmark Arena (Verification)", benchmarkView);
 
         tabPane.getTabs().addAll(tabTopology, tabFleet, tabGrafana, tabBenchmark);
         root.setCenter(tabPane);
@@ -76,27 +70,25 @@ public class JplbApplication extends Application {
         root.setBottom(createConsoleDock());
 
         Scene scene = new Scene(root, 1280, 840);
-        // Load custom scientific Obsidian dark theme
         String css = getClass().getResource("scientific_theme.css").toExternalForm();
         scene.getStylesheets().add(css);
 
         primaryStage.setScene(scene);
         primaryStage.show();
 
-        logToTerminal("[SYSTEM] JPLB Simulation Studio initialized successfully.");
-        logToTerminal("[DB] SQLite database connected: " + DatabaseManager.getInstance().getDbUrl());
-        logToTerminal("[ENGINE] Discrete-event simulation kernel ready.");
+        logToTerminal("[SYSTEM] Barracuda Load Balancer 640 simulator initialized.");
+        logToTerminal("[DB] SQLite connected: " + DatabaseManager.getInstance().getDbUrl());
+        logToTerminal("[ENGINE] Discrete-event kernel online.");
     }
 
     @Override
     public void stop() throws Exception {
-        // Lifecycle stop() callback: clean up resources
         Platform.exit();
     }
 
     private MenuBar createMenuBar(Stage stage) {
         MenuBar menuBar = new MenuBar();
-        menuBar.setStyle("-fx-background-color: #141822; -fx-border-color: #242a3a; -fx-border-width: 0 0 1 0;");
+        menuBar.setStyle("-fx-background-color: #f1f5f9; -fx-border-color: #d1dde8; -fx-border-width: 0 0 1 0;");
 
         Menu menuFile = new Menu("File");
         MenuItem itemSyncDb = new MenuItem("Sync All to SQLite");
@@ -104,7 +96,7 @@ public class JplbApplication extends Application {
             fleetView.loadServersFromDatabase();
             benchmarkView.loadRunsFromDatabase();
             grafanaView.loadTelemetryFromDatabase();
-            logToTerminal("[DB] Database state synchronized across all views.");
+            logToTerminal("[DB] Database synchronized across all views.");
         });
 
         MenuItem itemClearDb = new MenuItem("Clear Database Tables");
@@ -115,50 +107,57 @@ public class JplbApplication extends Application {
                 DatabaseManager.getInstance().clearAllData();
                 fleetView.loadServersFromDatabase();
                 benchmarkView.loadRunsFromDatabase();
-                logToTerminal("[DB] All SQLite database tables cleared.");
+                logToTerminal("[DB] Database cleared.");
             }
         });
 
-        MenuItem itemExit = new MenuItem("Exit Studio");
+        MenuItem itemExit = new MenuItem("Exit");
         itemExit.setOnAction(e -> stage.close());
         menuFile.getItems().addAll(itemSyncDb, itemClearDb, new SeparatorMenuItem(), itemExit);
 
-        Menu menuSimulation = new Menu("Simulation");
-        MenuItem itemRunAws = new MenuItem("Load AWS Multi-Region Preset");
-        itemRunAws.setOnAction(e -> {
-            logToTerminal("[TOPOLOGY] Loading AWS multi-region cluster preset...");
-        });
-        menuSimulation.getItems().add(itemRunAws);
-
         Menu menuHelp = new Menu("Help");
-        MenuItem itemAbout = new MenuItem("About JPLB Studio");
+        MenuItem itemAbout = new MenuItem("About Load Balancer 640");
         itemAbout.setOnAction(e -> {
             Alert alert = new Alert(Alert.AlertType.INFORMATION);
-            alert.setTitle("About JPLB Studio");
-            alert.setHeaderText("Java Parallel Load Balancer (JPLB) - Scientific Edition");
-            alert.setContentText("A discrete-event network & server load balancer simulator with SOTA algorithms (P2C-EWMA, HPX Adaptive Work-Stealing, PLGO), Barracuda appliance fleet management, and SQLite JDBC persistence.");
+            alert.setTitle("About Load Balancer 640");
+            alert.setHeaderText("Barracuda Networks Load Balancer 640 - Scientific Edition");
+            alert.setContentText("A scientific discrete-event load balancer simulator with SOTA algorithms (P2C-EWMA, HPX, PLGO), GNS3 topology modeling, and SQLite JDBC persistence.");
             alert.showAndWait();
         });
         menuHelp.getItems().add(itemAbout);
 
-        menuBar.getMenus().addAll(menuFile, menuSimulation, menuHelp);
+        menuBar.getMenus().addAll(menuFile, menuHelp);
         return menuBar;
     }
 
-    private HBox createHeaderBar() {
-        HBox header = new HBox(16);
-        header.setAlignment(Pos.CENTER_LEFT);
-        header.setPadding(new Insets(8, 16, 8, 16));
-        header.setStyle("-fx-background-color: #161b26; -fx-border-color: #252c3d; -fx-border-width: 0 0 1 0;");
+    private HBox createApplianceMasthead() {
+        HBox masthead = new HBox(12);
+        masthead.setAlignment(Pos.CENTER_LEFT);
+        masthead.getStyleClass().add("appliance-masthead");
 
-        Label appTitle = new Label("JPLB");
-        appTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #00e5ff;");
+        // Barracuda Brand Text
+        Label lblLogo = new Label("BARRACUDA");
+        lblLogo.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #005a9c;");
 
-        Label appSub = new Label("DISCRETE-EVENT NETWORK & SERVER SIMULATION WORKBENCH");
-        appSub.setStyle("-fx-font-size: 11px; -fx-text-fill: #94a3b8;");
+        Label lblNetworks = new Label("NETWORKS");
+        lblNetworks.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #666666; -fx-padding: 8 0 0 0;");
+
+        Label lblModel = new Label("LOAD BALANCER 640");
+        lblModel.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #005a9c; -fx-padding: 8 0 0 0;");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        // Right side: User, Log Off, Search
+        Label lblUser = new Label("guest");
+        lblUser.setStyle("-fx-font-weight: bold; -fx-text-fill: #005a9c;");
+
+        Hyperlink linkLogoff = new Hyperlink("Log Off");
+        linkLogoff.setStyle("-fx-text-fill: #005a9c; -fx-font-size: 11px;");
+
+        TextField tfSearch = new TextField();
+        tfSearch.setPromptText("Search...");
+        tfSearch.setPrefWidth(120);
 
         lblEngineStatus = new Label("ENGINE: ACTIVE");
         lblEngineStatus.getStyleClass().add("status-badge-ok");
@@ -166,13 +165,33 @@ public class JplbApplication extends Application {
         lblDbStatus = new Label("SQLITE: CONNECTED");
         lblDbStatus.getStyleClass().add("status-badge-ok");
 
-        header.getChildren().addAll(appTitle, new Separator(), appSub, spacer, lblEngineStatus, lblDbStatus);
-        return header;
+        masthead.getChildren().addAll(lblLogo, lblNetworks, lblModel, spacer, lblUser, new Label("|"), linkLogoff, tfSearch, lblEngineStatus, lblDbStatus);
+        return masthead;
+    }
+
+    private HBox createPrimaryNavBar() {
+        HBox nav = new HBox(4);
+        nav.setAlignment(Pos.CENTER_LEFT);
+        nav.getStyleClass().add("primary-nav-bar");
+
+        Button btnBasic = new Button("BASIC");
+        btnBasic.getStyleClass().add("primary-tab-button");
+        btnBasic.setStyle("-fx-background-color: #00365e;"); // Selected look
+
+        Button btnWebsites = new Button("WEBSITES");
+        btnWebsites.getStyleClass().add("primary-tab-button");
+
+        Button btnAdvanced = new Button("ADVANCED");
+        btnAdvanced.getStyleClass().add("primary-tab-button");
+
+        nav.getChildren().addAll(btnBasic, btnWebsites, btnAdvanced);
+        return nav;
     }
 
     private TitledPane createConsoleDock() {
         VBox box = new VBox(6);
-        box.setPadding(new Insets(8));
+        box.setPadding(new Insets(6));
+        box.setStyle("-fx-background-color: #ffffff;");
 
         terminalConsole = new TextArea();
         terminalConsole.setEditable(false);
@@ -183,14 +202,14 @@ public class JplbApplication extends Application {
         actions.setAlignment(Pos.CENTER_RIGHT);
 
         Button btnClear = new Button("Clear Console");
-        btnClear.setStyle("-fx-font-size: 10px; -fx-padding: 3 8 3 8;");
         btnClear.setOnAction(e -> terminalConsole.clear());
 
         actions.getChildren().add(btnClear);
         box.getChildren().addAll(terminalConsole, actions);
 
-        TitledPane pane = new TitledPane("SYSTEM TELEMETRY CONSOLE & EVENT STREAM", box);
+        TitledPane pane = new TitledPane("EVENT LOG & APPLIANCE TELEMETRY CONSOLE", box);
         pane.setExpanded(false);
+        pane.setStyle("-fx-font-size: 11px; -fx-font-weight: bold;");
         return pane;
     }
 

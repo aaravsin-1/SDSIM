@@ -81,7 +81,7 @@ public class TopologyCanvasView extends BorderPane {
         // Center: Interactive Canvas inside a responsive Pane
         canvas = new Canvas(1100, 680);
         Pane canvasPane = new Pane(canvas);
-        canvasPane.setStyle("-fx-background-color: #0e1117;");
+        canvasPane.setStyle("-fx-background-color: #ffffff;");
 
         // Bind canvas resize
         canvas.widthProperty().bind(canvasPane.widthProperty());
@@ -449,11 +449,11 @@ public class TopologyCanvasView extends BorderPane {
         double w = canvas.getWidth();
         double h = canvas.getHeight();
 
-        // 1. Dark CAD-style grid background
-        gc.setFill(Color.web("#0e1117"));
+        // 1. Scientific CAD grid background
+        gc.setFill(Color.web("#f8fafd"));
         gc.fillRect(0, 0, w, h);
 
-        gc.setStroke(Color.web("#171b26"));
+        gc.setStroke(Color.web("#e2e8f0"));
         gc.setLineWidth(1.0);
         for (double x = 0; x < w; x += 40) {
             gc.strokeLine(x, 0, x, h);
@@ -469,26 +469,22 @@ public class TopologyCanvasView extends BorderPane {
             double tx = link.target.getX();
             double ty = link.target.getY();
 
-            // Link shadow/glow
-            gc.setStroke(Color.web("#00e5ff", 0.15));
-            gc.setLineWidth(4.0);
-            gc.strokeLine(sx, sy, tx, ty);
-
-            // Core link line
-            gc.setStroke(Color.web("#263248"));
+            // Clean technical link cable
+            gc.setStroke(Color.web("#708090"));
             gc.setLineWidth(2.0);
             gc.strokeLine(sx, sy, tx, ty);
 
             // Link delay / bandwidth label at midpoint
             double midX = (sx + tx) / 2;
             double midY = (sy + ty) / 2;
-            gc.setFill(Color.web("#141822"));
-            gc.fillRoundRect(midX - 35, midY - 9, 70, 18, 4, 4);
-            gc.setStroke(Color.web("#2d374d"));
-            gc.strokeRoundRect(midX - 35, midY - 9, 70, 18, 4, 4);
+            gc.setFill(Color.web("#ffffff"));
+            gc.fillRect(midX - 35, midY - 9, 70, 18);
+            gc.setStroke(Color.web("#005a9c"));
+            gc.setLineWidth(1.0);
+            gc.strokeRect(midX - 35, midY - 9, 70, 18);
 
-            gc.setFill(Color.web("#7dd3fc"));
-            gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 9));
+            gc.setFill(Color.web("#005a9c"));
+            gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", javafx.scene.text.FontWeight.BOLD, 9));
             gc.fillText(link.label, midX - 30, midY + 4);
         }
 
@@ -503,7 +499,7 @@ public class TopologyCanvasView extends BorderPane {
             double py = sy + (ty - sy) * p.progress;
 
             // Packet pulse dot
-            gc.setFill(Color.web("#00e5ff"));
+            gc.setFill(Color.web("#005a9c"));
             gc.fillOval(px - 4, py - 4, 8, 8);
             gc.setFill(Color.web("#ffffff"));
             gc.fillOval(px - 2, py - 2, 4, 4);
@@ -516,10 +512,10 @@ public class TopologyCanvasView extends BorderPane {
 
         // 5. Selected Node HUD Bounding Box
         if (selectedNode != null) {
-            gc.setStroke(Color.web("#00e5ff"));
+            gc.setStroke(Color.web("#005a9c"));
             gc.setLineWidth(1.5);
             gc.setLineDashes(4, 4);
-            gc.strokeRoundRect(selectedNode.getX() - 55, selectedNode.getY() - 35, 110, 70, 8, 8);
+            gc.strokeRect(selectedNode.getX() - 55, selectedNode.getY() - 35, 110, 70);
             gc.setLineDashes(null);
         }
     }
@@ -531,92 +527,94 @@ public class TopologyCanvasView extends BorderPane {
         switch (n.getType()) {
             case CLIENT:
                 // Client workstation block
-                gc.setFill(Color.web("#1e293b"));
-                gc.fillRoundRect(x - 40, y - 24, 80, 48, 6, 6);
-                gc.setStroke(Color.web("#38bdf8"));
+                gc.setFill(Color.web("#ffffff"));
+                gc.fillRect(x - 40, y - 24, 80, 48);
+                gc.setStroke(Color.web("#005a9c"));
                 gc.setLineWidth(1.5);
-                gc.strokeRoundRect(x - 40, y - 24, 80, 48, 6, 6);
+                gc.strokeRect(x - 40, y - 24, 80, 48);
 
-                gc.setFill(Color.web("#38bdf8"));
-                gc.setFont(javafx.scene.text.Font.font("DejaVu Sans", javafx.scene.text.FontWeight.BOLD, 10));
-                gc.fillText("[ CLIENT ]", x - 26, y - 6);
-                gc.setFill(Color.web("#94a3b8"));
-                gc.setFont(javafx.scene.text.Font.font("DejaVu Sans", 9));
-                gc.fillText("Traffic Source", x - 28, y + 10);
+                gc.setFill(Color.web("#005a9c"));
+                gc.setFont(javafx.scene.text.Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 10));
+                gc.fillText("CLIENT HOST", x - 35, y - 6);
+                gc.setFill(Color.web("#495057"));
+                gc.setFont(javafx.scene.text.Font.font("Arial", 9));
+                gc.fillText("Traffic Source", x - 33, y + 10);
                 break;
 
             case LOAD_BALANCER:
-                // Load Balancer Dispatcher Diamond/Hexagon Chassis
-                gc.setFill(Color.web("#0f2c42"));
-                gc.fillRoundRect(x - 50, y - 28, 100, 56, 8, 8);
-                gc.setStroke(Color.web("#00e5ff"));
-                gc.setLineWidth(2.0);
-                gc.strokeRoundRect(x - 50, y - 28, 100, 56, 8, 8);
+                // Load Balancer Appliance Chassis (Solid Navy with white branding)
+                gc.setFill(Color.web("#005a9c"));
+                gc.fillRect(x - 52, y - 28, 104, 56);
+                gc.setStroke(Color.web("#00365e"));
+                gc.setLineWidth(1.5);
+                gc.strokeRect(x - 52, y - 28, 104, 56);
 
-                gc.setFill(Color.web("#00e5ff"));
-                gc.setFont(javafx.scene.text.Font.font("DejaVu Sans", javafx.scene.text.FontWeight.BOLD, 10));
-                gc.fillText("JPLB CORE", x - 28, y - 8);
+                gc.setFill(Color.web("#ffffff"));
+                gc.setFont(javafx.scene.text.Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 10));
+                gc.fillText("BARRACUDA 640", x - 44, y - 8);
 
-                gc.setFill(Color.web("#38bdf8"));
+                gc.setFill(Color.web("#d0e1fd"));
                 gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 8));
-                gc.fillText("VIP: 10.0.0.1", x - 30, y + 6);
+                gc.fillText("VIP: 10.0.0.1", x - 32, y + 6);
                 String algoText = (algoSelector != null && algoSelector.getValue() != null)
                         ? algoSelector.getValue().split(" ")[0] : "P2C-EWMA";
-                gc.fillText(algoText, x - 28, y + 18);
+                gc.fillText(algoText, x - 32, y + 18);
                 break;
 
             case CLOUD_REGION:
-                // Cloud Region Pill
-                gc.setFill(Color.web("#261c38"));
-                gc.fillRoundRect(x - 45, y - 22, 90, 44, 12, 12);
-                gc.setStroke(Color.web("#c084fc"));
+                // Cloud Region Box
+                gc.setFill(Color.web("#f1f5f9"));
+                gc.fillRect(x - 45, y - 22, 90, 44);
+                gc.setStroke(Color.web("#475569"));
                 gc.setLineWidth(1.5);
-                gc.strokeRoundRect(x - 45, y - 22, 90, 44, 12, 12);
+                gc.strokeRect(x - 45, y - 22, 90, 44);
 
-                gc.setFill(Color.web("#e9d5ff"));
-                gc.setFont(javafx.scene.text.Font.font("DejaVu Sans", javafx.scene.text.FontWeight.BOLD, 9));
+                gc.setFill(Color.web("#1e293b"));
+                gc.setFont(javafx.scene.text.Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 9));
                 gc.fillText("CLOUD REGION", x - 35, y - 4);
-                gc.setFill(Color.web("#c084fc"));
+                gc.setFill(Color.web("#475569"));
                 gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 8));
                 gc.fillText(n.getRegion(), x - 25, y + 10);
                 break;
 
             case SERVER:
-                // Rack Server Chassis with miniature CPU utilization bar
-                gc.setFill(Color.web("#181d29"));
-                gc.fillRoundRect(x - 48, y - 26, 96, 52, 6, 6);
+                // Rack Server Chassis with solid green hardware capacity bar
+                gc.setFill(Color.web("#ffffff"));
+                gc.fillRect(x - 48, y - 26, 96, 52);
 
-                Color borderColor = n.getStatus().equals("ACTIVE") ? Color.web("#22c55e") :
-                        (n.getStatus().equals("BUSY") ? Color.web("#eab308") : Color.web("#ef4444"));
+                Color borderColor = n.getStatus().equals("ACTIVE") ? Color.web("#005a9c") : Color.web("#d9534f");
                 gc.setStroke(borderColor);
                 gc.setLineWidth(1.5);
-                gc.strokeRoundRect(x - 48, y - 26, 96, 52, 6, 6);
+                gc.strokeRect(x - 48, y - 26, 96, 52);
 
-                // LED status light
-                gc.setFill(borderColor);
+                // LED status light (green for active, red for inactive)
+                Color ledColor = n.getStatus().equals("ACTIVE") ? Color.web("#28a745") : Color.web("#dc3545");
+                gc.setFill(ledColor);
                 gc.fillOval(x - 42, y - 18, 6, 6);
 
-                // Server Name & Specs
-                gc.setFill(Color.web("#f8fafc"));
-                gc.setFont(javafx.scene.text.Font.font("DejaVu Sans", javafx.scene.text.FontWeight.BOLD, 9));
+                // Server Name & Hardware Specs
+                gc.setFill(Color.web("#005a9c"));
+                gc.setFont(javafx.scene.text.Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 9));
                 gc.fillText(n.getName(), x - 32, y - 12);
 
-                gc.setFill(Color.web("#94a3b8"));
+                gc.setFill(Color.web("#495057"));
                 gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 8));
                 gc.fillText(n.getCores() + "c / " + (int) n.getRamGb() + "G", x - 32, y);
 
-                // Miniature CPU load bar inside server box
+                // Segmented green capacity bar inside server box
                 double load = n.getCurrentLoadPercent();
-                gc.setFill(Color.web("#0f172a"));
-                gc.fillRect(x - 40, y + 6, 80, 7);
-
-                Color barColor = load > 80.0 ? Color.web("#ef4444") : (load > 55.0 ? Color.web("#eab308") : Color.web("#22c55e"));
-                gc.setFill(barColor);
-                gc.fillRect(x - 40, y + 6, (80 * (load / 100.0)), 7);
-
                 gc.setFill(Color.web("#e2e8f0"));
-                gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 7));
-                gc.fillText(String.format("%.0f%%", load), x + 16, y + 21);
+                gc.fillRect(x - 40, y + 6, 80, 8);
+                gc.setStroke(Color.web("#b0c4de"));
+                gc.strokeRect(x - 40, y + 6, 80, 8);
+
+                Color barColor = load > 85.0 ? Color.web("#d9534f") : Color.web("#2e7d32");
+                gc.setFill(barColor);
+                gc.fillRect(x - 40, y + 6, (80 * (load / 100.0)), 8);
+
+                gc.setFill(Color.web("#212529"));
+                gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", javafx.scene.text.FontWeight.BOLD, 7));
+                gc.fillText(String.format("%.0f%%", load), x + 16, y + 23);
                 break;
         }
     }
