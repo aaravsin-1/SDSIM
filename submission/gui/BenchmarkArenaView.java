@@ -101,8 +101,13 @@ public class BenchmarkArenaView extends BorderPane {
         grid.add(algosCol1, 1, 0);
         grid.add(algosCol2, 2, 0);
 
-        cbWorkload.getItems().addAll("Standard Web Mix", "High-Concurrency Burst", "Heterogeneous Chaos");
-        cbWorkload.setValue("Standard Web Mix");
+        cbWorkload.getItems().addAll(
+                "Standard Web Mix (1,000 r/s)",
+                "High-Concurrency Burst (3,500 r/s)",
+                "Hardware Saturation Stress (8,000 r/s)",
+                "Heterogeneous Chaos (Variable)"
+        );
+        cbWorkload.setValue("Standard Web Mix (1,000 r/s)");
 
         VBox paramBox = new VBox(8);
 
@@ -269,12 +274,20 @@ public class BenchmarkArenaView extends BorderPane {
                     fleet.add(new Server("EU-Frankfurt-01", Location.FRANKFURT, Specs.midTier(), 5000));
                     fleet.add(new Server("APAC-Singapore-01", Location.SINGAPORE, Specs.midTier(), 5000));
 
+                    double arrivalRate = 1000.0;
+                    String wName = cbWorkload.getValue();
+                    if (wName != null) {
+                        if (wName.contains("3,500")) arrivalRate = 3500.0;
+                        else if (wName.contains("8,000")) arrivalRate = 8000.0;
+                        else if (wName.contains("Chaos")) arrivalRate = 4500.0;
+                    }
+
                     // Generate requests
                     Random rng = new Random(42);
                     ArrayList<Request> reqs = new ArrayList<>(reqCount);
                     double clock = 0.0;
                     for (int r = 1; r <= reqCount; r++) {
-                        clock += (1.0 / 500.0); // 500 req/s arrival rate
+                        clock += (1.0 / arrivalRate);
                         double ram = 16.0 + rng.nextDouble() * 32.0;
                         double complexity = 40.0 + rng.nextDouble() * 100.0;
                         Location clientLoc = (r % 3 == 0) ? Location.FRANKFURT : Location.MUMBAI;

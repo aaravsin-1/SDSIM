@@ -75,6 +75,7 @@ public class TopologyCanvasView extends BorderPane {
 
     // Simulation Controls
     private final ComboBox<String> algoSelector = new ComboBox<>();
+    private final ComboBox<String> cbLoadProfile = new ComboBox<>();
     private final TextField tfRequestCount = new TextField("500");
     private final Button btnRunBatchSim = new Button("Run Benchmark Batch");
     private final ProgressBar simProgress = new ProgressBar(0.0);
@@ -305,6 +306,16 @@ public class TopologyCanvasView extends BorderPane {
         );
         algoSelector.setValue("Peak EWMA P2C (SOTA)");
 
+        cbLoadProfile.getItems().clear();
+        cbLoadProfile.getItems().addAll(
+                "Client Rates (Paced)",
+                "Moderate Load (1,500 r/s)",
+                "High Concurrency (3,000 r/s)",
+                "Saturation Stress (6,000 r/s)",
+                "Uncapped Hardware Burst"
+        );
+        cbLoadProfile.setValue("Client Rates (Paced)");
+
         tfRequestCount.setPrefWidth(72);
         tfRequestCount.setPromptText("1-1000000");
 
@@ -321,7 +332,7 @@ public class TopologyCanvasView extends BorderPane {
             volumePresetPills.getChildren().add(pill);
         }
 
-        step2Box.getChildren().addAll(step2Badge, algoSelector, new Label("Requests:"), tfRequestCount, volumePresetPills);
+        step2Box.getChildren().addAll(step2Badge, algoSelector, cbLoadProfile, new Label("Requests:"), tfRequestCount, volumePresetPills);
 
         // STEP 3: Execute Benchmark
         HBox step3Box = new HBox(6);
@@ -1720,7 +1731,16 @@ public class TopologyCanvasView extends BorderPane {
         for (TopologyNode c : activeClients) totalClientRate += c.getClientRateRps();
         if (totalClientRate <= 0.0) totalClientRate = activeClients.size() * 250.0;
 
-        final double aggregateArrivalRate = totalClientRate;
+        String profile = cbLoadProfile.getValue();
+        double effectiveRate = totalClientRate;
+        if (profile != null) {
+            if (profile.contains("1,500")) effectiveRate = 1500.0;
+            else if (profile.contains("3,000")) effectiveRate = 3000.0;
+            else if (profile.contains("6,000")) effectiveRate = 6000.0;
+            else if (profile.contains("Uncapped")) effectiveRate = 50000.0;
+        }
+
+        final double aggregateArrivalRate = effectiveRate;
         final List<TopologyNode> clientFleet = new ArrayList<>(activeClients);
         final Map<String, int[]> clientTelemetry = new HashMap<>();
 
