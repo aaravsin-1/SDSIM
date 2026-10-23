@@ -108,6 +108,10 @@ public class SimulationStats {
         }
     }
 
+    public int getTotalDropped() {
+        return totalDroppedRam + totalDroppedQueue + totalDroppedTimeout;
+    }
+
     /**
      * Prints a beautifully formatted ASCII table summarizing performance.
      */

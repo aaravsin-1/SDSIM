@@ -102,12 +102,13 @@ public class BenchmarkArenaView extends BorderPane {
         grid.add(algosCol2, 2, 0);
 
         cbWorkload.getItems().addAll(
-                "Standard Web Mix (1,000 r/s)",
-                "High-Concurrency Burst (3,500 r/s)",
-                "Hardware Saturation Stress (8,000 r/s)",
-                "Heterogeneous Chaos (Variable)"
+                "Standard Web Mix (1,000 r/s, 64MB RAM, 100 cycles)",
+                "High-Concurrency Burst (3,500 r/s, 128MB RAM, 250 cycles)",
+                "Hardware Saturation Stress (8,000 r/s, 512MB RAM, 600 cycles)",
+                "Heavy AI / LLM Inference (1,500 r/s, 4,096MB RAM, 2,500 cycles)",
+                "Heterogeneous Chaos (Variable 32MB - 8GB RAM)"
         );
-        cbWorkload.setValue("Standard Web Mix (1,000 r/s)");
+        cbWorkload.setValue("Standard Web Mix (1,000 r/s, 64MB RAM, 100 cycles)");
 
         VBox paramBox = new VBox(8);
 
@@ -275,11 +276,25 @@ public class BenchmarkArenaView extends BorderPane {
                     fleet.add(new Server("APAC-Singapore-01", Location.SINGAPORE, Specs.midTier(), 5000));
 
                     double arrivalRate = 1000.0;
+                    double baseRam = 64.0;
+                    double baseComplexity = 100.0;
                     String wName = cbWorkload.getValue();
                     if (wName != null) {
-                        if (wName.contains("3,500")) arrivalRate = 3500.0;
-                        else if (wName.contains("8,000")) arrivalRate = 8000.0;
-                        else if (wName.contains("Chaos")) arrivalRate = 4500.0;
+                        if (wName.contains("3,500")) {
+                            arrivalRate = 3500.0;
+                            baseRam = 128.0;
+                            baseComplexity = 250.0;
+                        } else if (wName.contains("8,000")) {
+                            arrivalRate = 8000.0;
+                            baseRam = 512.0;
+                            baseComplexity = 600.0;
+                        } else if (wName.contains("AI")) {
+                            arrivalRate = 1500.0;
+                            baseRam = 4096.0;
+                            baseComplexity = 2500.0;
+                        } else if (wName.contains("Chaos")) {
+                            arrivalRate = 4500.0;
+                        }
                     }
 
                     // Generate requests
@@ -288,16 +303,23 @@ public class BenchmarkArenaView extends BorderPane {
                     double clock = 0.0;
                     for (int r = 1; r <= reqCount; r++) {
                         clock += (1.0 / arrivalRate);
-                        double ram = 16.0 + rng.nextDouble() * 32.0;
-                        double complexity = 40.0 + rng.nextDouble() * 100.0;
+                        double ram, complexity;
+                        if (wName != null && wName.contains("Chaos")) {
+                            boolean isHeavy = rng.nextDouble() < 0.25;
+                            ram = isHeavy ? (4096.0 + rng.nextDouble() * 4096.0) : (32.0 + rng.nextDouble() * 256.0);
+                            complexity = isHeavy ? (1500.0 + rng.nextDouble() * 2000.0) : (40.0 + rng.nextDouble() * 120.0);
+                        } else {
+                            ram = baseRam * (0.8 + rng.nextDouble() * 0.4);
+                            complexity = baseComplexity * (0.8 + rng.nextDouble() * 0.4);
+                        }
                         Location clientLoc = (r % 3 == 0) ? Location.FRANKFURT : Location.MUMBAI;
                         Work work = new Work(ram, complexity);
                         reqs.add(new Request("Req-" + r, work, new Time(clock), clientLoc));
                     }
 
-                    // Run discrete event simulation
+                    // Run discrete event simulation with realistic cloud reliability policy
                     LoadBalancer lb = new LoadBalancer(fleet, algo);
-                    Simulation sim = new Simulation(lb, reqs);
+                    Simulation sim = new Simulation(lb, reqs, ReliabilityPolicy.standard());
                     sim.run();
                     SimulationStats stats = sim.getStats();
 

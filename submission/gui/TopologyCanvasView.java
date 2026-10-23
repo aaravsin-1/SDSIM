@@ -96,6 +96,7 @@ public class TopologyCanvasView extends BorderPane {
     private boolean isLiveRunning = false;
     private AnimationTimer liveTimer;
     private final Map<String, Double> clientAccumulators = new HashMap<>();
+    private final Map<String, Double> serverWorkAccumulators = new HashMap<>();
     private int liveTotalDispatched = 0;
     private int liveTotalCompleted = 0;
     private int liveTotalDropped = 0;
@@ -670,15 +671,15 @@ public class TopologyCanvasView extends BorderPane {
             inspectorTypeVal.setText("Traffic Generator (Client Host)");
             inspectorIpVal.setText(node.getIpAddress() + " [Public WAN IP]");
             inspectorCoresVal.setText(String.format("%.0f req/s Egress Rate", node.getClientRateRps()));
-            inspectorClockVal.setText("Origin: " + node.getLocation().name());
-            double activeRate = getActiveClientsAggregateRate();
-            double share = ("ACTIVE".equalsIgnoreCase(node.getStatus()) && activeRate > 0)
-                    ? (node.getClientRateRps() / activeRate) * 100.0 : 0.0;
-            inspectorRamVal.setText(String.format("%.1f%% of Active Fleet Egress", share));
-            inspectorQueueVal.setText("Target: Connected Load Balancer");
+            inspectorClockVal.setText("Workload: " + node.getWorkloadType());
+            inspectorRamVal.setText(String.format("%.0f MB RAM / Req", node.getRequestRamMb()));
+            inspectorQueueVal.setText(String.format("%.0f Complexity Cycles", node.getRequestComplexity()));
             inspectorStatusVal.setText(node.getStatus());
             inspectorCompletedVal.setText(String.valueOf(node.getTotalCompleted()));
             inspectorDroppedVal.setText(String.valueOf(node.getTotalDropped()));
+            double activeRate = getActiveClientsAggregateRate();
+            double share = ("ACTIVE".equalsIgnoreCase(node.getStatus()) && activeRate > 0)
+                    ? (node.getClientRateRps() / activeRate) * 100.0 : 0.0;
             inspectorLoadBar.setProgress(share / 100.0);
         } else if (node.getType() == TopologyNode.NodeType.LOAD_BALANCER) {
             inspectorTitle.setText("APPLIANCE: " + node.getName());
@@ -781,8 +782,39 @@ public class TopologyCanvasView extends BorderPane {
         cbStatus.setValue(node.getStatus());
 
         TextField tfClientRate = new TextField(String.format("%.0f", node.getClientRateRps()));
+        TextField tfClientRam = new TextField(String.format("%.0f", node.getRequestRamMb()));
+        TextField tfClientComplexity = new TextField(String.format("%.0f", node.getRequestComplexity()));
+        ComboBox<String> cbWorkloadPreset = new ComboBox<>();
+        cbWorkloadPreset.getItems().addAll(
+                "Standard Web Application (128 MB RAM, 100 cycles)",
+                "Lightweight Microservice (32 MB RAM, 30 cycles)",
+                "Heavy Compute Batch (1,024 MB RAM, 500 cycles)",
+                "Heavy AI / LLM Inference (8,192 MB RAM, 2,500 cycles)",
+                "Custom Workload"
+        );
+        cbWorkloadPreset.setValue(node.getWorkloadType());
+
+        cbWorkloadPreset.setOnAction(ev -> {
+            String val = cbWorkloadPreset.getValue();
+            if (val != null) {
+                if (val.contains("Microservice")) {
+                    tfClientRam.setText("32");
+                    tfClientComplexity.setText("30");
+                } else if (val.contains("Heavy Compute Batch")) {
+                    tfClientRam.setText("1024");
+                    tfClientComplexity.setText("500");
+                } else if (val.contains("Heavy AI")) {
+                    tfClientRam.setText("8192");
+                    tfClientComplexity.setText("2500");
+                } else if (val.contains("Standard Web")) {
+                    tfClientRam.setText("128");
+                    tfClientComplexity.setText("100");
+                }
+            }
+        });
+
         if (node.getType() == TopologyNode.NodeType.CLIENT) {
-            dialog.setHeaderText("Client Host Traffic Generator Settings");
+            dialog.setHeaderText("Client Host Traffic Generator & Workload Profile");
             grid.add(new Label("Client Host Name:"), 0, 0);
             grid.add(tfName, 1, 0);
             grid.add(new Label("Geographic Origin (WAN Region):"), 0, 1);
@@ -803,15 +835,24 @@ public class TopologyCanvasView extends BorderPane {
             VBox rateVBox = new VBox(3, tfClientRate, ratePresetBox);
             grid.add(rateVBox, 1, 2);
 
-            grid.add(new Label("Operational State:"), 0, 3);
+            grid.add(new Label("Workload Profile Preset:"), 0, 3);
+            grid.add(cbWorkloadPreset, 1, 3);
+
+            grid.add(new Label("Request RAM Footprint (MB):"), 0, 4);
+            grid.add(tfClientRam, 1, 4);
+
+            grid.add(new Label("Request Compute Complexity:"), 0, 5);
+            grid.add(tfClientComplexity, 1, 5);
+
+            grid.add(new Label("Operational State:"), 0, 6);
             cbStatus.getItems().setAll("ACTIVE", "OFFLINE");
             cbStatus.setValue(node.getStatus());
-            grid.add(cbStatus, 1, 3);
+            grid.add(cbStatus, 1, 6);
 
-            grid.add(new Label("Public WAN IP Address:"), 0, 4);
-            grid.add(tfIp, 1, 4);
-            grid.add(new Label("Client Source Port:"), 0, 5);
-            grid.add(tfPort, 1, 5);
+            grid.add(new Label("Public WAN IP Address:"), 0, 7);
+            grid.add(tfIp, 1, 7);
+            grid.add(new Label("Client Source Port:"), 0, 8);
+            grid.add(tfPort, 1, 8);
         } else if (node.getType() == TopologyNode.NodeType.LOAD_BALANCER) {
             dialog.setHeaderText("Hardware Load Balancer Appliance Specifications");
             grid.add(new Label("Appliance Name:"), 0, 0);
@@ -936,6 +977,9 @@ public class TopologyCanvasView extends BorderPane {
                     node.setStatus(cbStatus.getValue());
                 } else if (node.getType() == TopologyNode.NodeType.CLIENT) {
                     node.setClientRateRps(Double.parseDouble(tfClientRate.getText().trim()));
+                    node.setRequestRamMb(Double.parseDouble(tfClientRam.getText().trim()));
+                    node.setRequestComplexity(Double.parseDouble(tfClientComplexity.getText().trim()));
+                    node.setWorkloadType(cbWorkloadPreset.getValue());
                     node.setStatus(cbStatus.getValue());
                     updateLiveThrottleLabel();
                 }
@@ -1420,6 +1464,52 @@ public class TopologyCanvasView extends BorderPane {
 
                 if (isLiveRunning) {
                     dispatchLiveSimulationStep(dt);
+
+                    // Continuous server CPU execution and queue drain
+                    double avgClientComplexity = 100.0;
+                    double avgClientRam = 128.0;
+                    int activeClientCount = 0;
+                    double sumComp = 0.0;
+                    double sumRam = 0.0;
+                    for (TopologyNode n : nodes) {
+                        if (n.getType() == TopologyNode.NodeType.CLIENT && "ACTIVE".equalsIgnoreCase(n.getStatus())) {
+                            sumComp += n.getRequestComplexity();
+                            sumRam += n.getRequestRamMb();
+                            activeClientCount++;
+                        }
+                    }
+                    if (activeClientCount > 0) {
+                        avgClientComplexity = sumComp / activeClientCount;
+                        avgClientRam = sumRam / activeClientCount;
+                    }
+
+                    for (TopologyNode srv : nodes) {
+                        if (srv.getType() == TopologyNode.NodeType.SERVER && "ACTIVE".equalsIgnoreCase(srv.getStatus())) {
+                            // Max requests processed per second = (cores * clockSpeedMhz) / complexity
+                            double drainRate = (srv.getCores() * srv.getClockSpeedMhz()) / Math.max(10.0, avgClientComplexity);
+                            double acc = serverWorkAccumulators.getOrDefault(srv.getId(), 0.0) + drainRate * dt;
+                            int completed = (int) acc;
+                            if (completed > 0) {
+                                int drained = Math.min(srv.getCurrentQueueDepth(), completed);
+                                srv.setCurrentQueueDepth(srv.getCurrentQueueDepth() - drained);
+                                srv.setTotalCompleted(srv.getTotalCompleted() + drained);
+                                liveTotalCompleted += drained;
+                                acc -= completed;
+                            }
+                            serverWorkAccumulators.put(srv.getId(), acc);
+
+                            // Calculate instantaneous hardware load percent
+                            double coreLoad = Math.min(100.0, ((double) srv.getCurrentQueueDepth() / Math.max(1, srv.getCores())) * 100.0);
+                            double ramUsedMb = srv.getCurrentQueueDepth() * avgClientRam;
+                            double ramLoad = Math.min(100.0, (ramUsedMb / (srv.getRamGb() * 1024.0)) * 100.0);
+                            double targetLoad = Math.max(coreLoad, ramLoad);
+                            if (srv.getCurrentQueueDepth() == 0) {
+                                targetLoad = 0.0;
+                            }
+                            double current = srv.getCurrentLoadPercent();
+                            srv.setCurrentLoadPercent(current * 0.88 + targetLoad * 0.12);
+                        }
+                    }
                 }
 
                 // Update animated packets safely without ConcurrentModificationException
@@ -1429,13 +1519,11 @@ public class TopologyCanvasView extends BorderPane {
                         p.progress += p.speed;
                         if (p.progress >= 1.0) {
                             if (!p.isReturnPacket && !p.isDropped) {
-                                // Request reached server: complete and emit return packet
                                 p.link.packetsRouted++;
-                                p.link.target.setTotalCompleted(p.link.target.getTotalCompleted() + 1);
-                                liveTotalCompleted++;
-
                                 // Schedule return packet safely
                                 returnPackets.add(new AnimatedPacket(p.link, 0.05, true, false));
+                            } else if (p.isDropped) {
+                                p.link.packetsRouted++;
                             }
                             return true;
                         }
@@ -1445,17 +1533,6 @@ public class TopologyCanvasView extends BorderPane {
                         packets.addAll(returnPackets);
                     }
                     render();
-                }
-
-                // Gradually relax node loads towards baseline
-                if (isLiveRunning) {
-                    for (TopologyNode n : nodes) {
-                        if (n.getType() == TopologyNode.NodeType.SERVER) {
-                            double targetLoad = Math.max(5.0, (n.getCurrentQueueDepth() * 4.0));
-                            double current = n.getCurrentLoadPercent();
-                            n.setCurrentLoadPercent(current * 0.92 + targetLoad * 0.08);
-                        }
-                    }
                 }
             }
         };
@@ -1498,6 +1575,7 @@ public class TopologyCanvasView extends BorderPane {
         btnLivePlayPause.setStyle("-fx-background-color: #28a745;");
         packets.clear();
         clientAccumulators.clear();
+        serverWorkAccumulators.clear();
         for (TopologyNode n : nodes) {
             n.setCurrentLoadPercent(0.0);
             n.setCurrentQueueDepth(0);
@@ -1585,7 +1663,7 @@ public class TopologyCanvasView extends BorderPane {
 
             for (int i = 0; i < spawn; i++) {
                 liveTotalDispatched++;
-                Request dummyReq = new Request(c.getName() + "-" + liveTotalDispatched, new Work(16.0, 30.0), new Time(0.0), c.getLocation());
+                Request dummyReq = new Request(c.getName() + "-" + liveTotalDispatched, new Work(c.getRequestRamMb(), c.getRequestComplexity()), new Time(0.0), c.getLocation());
                 Server chosen = algo.selectServer(dummyReq, fleet, 0.0);
 
                 if (chosen != null) {
@@ -1593,12 +1671,25 @@ public class TopologyCanvasView extends BorderPane {
                     if (targetNode != null) {
                         Link srvLink = findLinkBetween(lbNode, targetNode);
                         if (srvLink != null && srvLink.isUp) {
-                            targetNode.setCurrentQueueDepth(targetNode.getCurrentQueueDepth() + 1);
-                            c.setTotalCompleted(c.getTotalCompleted() + 1);
-                            packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
-                            packets.add(new AnimatedPacket(srvLink, 0.035 + liveRng.nextDouble() * 0.02, false, false));
+                            // Check Backlog Queue Limit (HTTP 503 Backlog Full)
+                            boolean queueFull = targetNode.getCurrentQueueDepth() >= targetNode.getQueueLimit();
+                            // Check Physical Server RAM capacity (HTTP 503 OOM Overload)
+                            boolean ramOom = ((targetNode.getCurrentQueueDepth() + 1) * c.getRequestRamMb()) > (targetNode.getRamGb() * 1024.0);
+
+                            if (queueFull || ramOom) {
+                                liveTotalDropped++;
+                                targetNode.setTotalDropped(targetNode.getTotalDropped() + 1);
+                                c.setTotalDropped(c.getTotalDropped() + 1);
+                                packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
+                                packets.add(new AnimatedPacket(srvLink, 0.055, false, true)); // Red drop packet
+                            } else {
+                                targetNode.setCurrentQueueDepth(targetNode.getCurrentQueueDepth() + 1);
+                                packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
+                                packets.add(new AnimatedPacket(srvLink, 0.035 + liveRng.nextDouble() * 0.02, false, false));
+                            }
                         } else {
                             liveTotalDropped++;
+                            targetNode.setTotalDropped(targetNode.getTotalDropped() + 1);
                             c.setTotalDropped(c.getTotalDropped() + 1);
                         }
                     } else {
@@ -1614,8 +1705,9 @@ public class TopologyCanvasView extends BorderPane {
 
         double aggActive = 0.0;
         for (TopologyNode c : activeClients) aggActive += c.getClientRateRps() * throttle;
-        lblLiveMetrics.setText(String.format("LIVE: %,.0f r/s (%d active clients) | Dispatched: %,d | Completed: %,d | Drops: %,d",
-                aggActive, activeClients.size(), liveTotalDispatched, liveTotalCompleted, liveTotalDropped));
+        double dropRate = liveTotalDispatched > 0 ? ((double) liveTotalDropped / liveTotalDispatched) * 100.0 : 0.0;
+        lblLiveMetrics.setText(String.format("LIVE: %,.0f r/s (%d clients) | Dispatched: %,d | Completed: %,d | Drops: %,d (%.1f%%)",
+                aggActive, activeClients.size(), liveTotalDispatched, liveTotalCompleted, liveTotalDropped, dropRate));
         if (selectedNode != null) updateInspector(selectedNode);
     }
 
@@ -1772,8 +1864,10 @@ public class TopologyCanvasView extends BorderPane {
                         }
                     }
 
-                    double ram = 16.0 + rng.nextDouble() * 32.0;
-                    double complexity = 30.0 + rng.nextDouble() * 120.0;
+                    double ramVariance = 0.85 + rng.nextDouble() * 0.3;
+                    double compVariance = 0.85 + rng.nextDouble() * 0.3;
+                    double ram = sourceClient.getRequestRamMb() * ramVariance;
+                    double complexity = sourceClient.getRequestComplexity() * compVariance;
                     Work work = new Work(ram, complexity);
                     requests.add(new Request(sourceClient.getName() + "-" + i, work, new Time(clock), sourceClient.getLocation()));
                 }
@@ -2007,8 +2101,16 @@ public class TopologyCanvasView extends BorderPane {
 
         TopologyNode client1 = new TopologyNode("client-01", "HQ-Mumbai", TopologyNode.NodeType.CLIENT, 80, 240, Location.MUMBAI, 0, 0, 0, 0);
         client1.setClientRateRps(500.0);
+        client1.setRequestRamMb(128.0);
+        client1.setRequestComplexity(100.0);
+        client1.setWorkloadType("Standard Web Application");
+
         TopologyNode client2 = new TopologyNode("client-02", "EU-Frankfurt", TopologyNode.NodeType.CLIENT, 80, 400, Location.FRANKFURT, 0, 0, 0, 0);
         client2.setClientRateRps(250.0);
+        client2.setRequestRamMb(1024.0);
+        client2.setRequestComplexity(500.0);
+        client2.setWorkloadType("Heavy Compute Batch");
+
         TopologyNode lb = new TopologyNode("lb-core", "Barracuda 640", TopologyNode.NodeType.LOAD_BALANCER, 280, 320, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
 
         TopologyNode s1 = new TopologyNode("srv-mum-01", "Edge-Mumbai-01", TopologyNode.NodeType.SERVER, 560, 140, Location.MUMBAI, 8, 3000.0, 32.0, 1000);
@@ -2048,10 +2150,21 @@ public class TopologyCanvasView extends BorderPane {
 
         TopologyNode client1 = new TopologyNode("client-mum", "Client-Mumbai", TopologyNode.NodeType.CLIENT, 80, 200, Location.MUMBAI, 0, 0, 0, 0);
         client1.setClientRateRps(600.0);
+        client1.setRequestRamMb(128.0);
+        client1.setRequestComplexity(100.0);
+        client1.setWorkloadType("Standard Web Application");
+
         TopologyNode client2 = new TopologyNode("client-fra", "Client-Frankfurt", TopologyNode.NodeType.CLIENT, 80, 320, Location.FRANKFURT, 0, 0, 0, 0);
         client2.setClientRateRps(250.0);
+        client2.setRequestRamMb(1024.0);
+        client2.setRequestComplexity(500.0);
+        client2.setWorkloadType("Heavy Compute Batch");
+
         TopologyNode client3 = new TopologyNode("client-us", "Client-Oregon", TopologyNode.NodeType.CLIENT, 80, 440, Location.US_WEST, 0, 0, 0, 0);
         client3.setClientRateRps(150.0);
+        client3.setRequestRamMb(4096.0);
+        client3.setRequestComplexity(2000.0);
+        client3.setWorkloadType("Heavy AI / LLM Inference");
 
         TopologyNode lb = new TopologyNode("aws-nlb", "Barracuda 640 NLB", TopologyNode.NodeType.LOAD_BALANCER, 280, 320, Location.MUMBAI, 32, 3800.0, 128.0, 20000);
 
@@ -2094,10 +2207,21 @@ public class TopologyCanvasView extends BorderPane {
 
         TopologyNode client1 = new TopologyNode("client-hq", "HQ-Mumbai", TopologyNode.NodeType.CLIENT, 80, 180, Location.MUMBAI, 0, 0, 0, 0);
         client1.setClientRateRps(600.0);
+        client1.setRequestRamMb(32.0);
+        client1.setRequestComplexity(30.0);
+        client1.setWorkloadType("Lightweight Microservice");
+
         TopologyNode client2 = new TopologyNode("client-eu", "Branch-EU", TopologyNode.NodeType.CLIENT, 80, 340, Location.FRANKFURT, 0, 0, 0, 0);
         client2.setClientRateRps(300.0);
+        client2.setRequestRamMb(128.0);
+        client2.setRequestComplexity(100.0);
+        client2.setWorkloadType("Standard Web Application");
+
         TopologyNode client3 = new TopologyNode("client-us", "Branch-US", TopologyNode.NodeType.CLIENT, 80, 500, Location.US_EAST, 0, 0, 0, 0);
         client3.setClientRateRps(200.0);
+        client3.setRequestRamMb(8192.0);
+        client3.setRequestComplexity(2500.0);
+        client3.setWorkloadType("Heavy AI / LLM Inference");
 
         TopologyNode lb1 = new TopologyNode("lb-primary", "Barracuda 640 Master", TopologyNode.NodeType.LOAD_BALANCER, 260, 240, Location.MUMBAI, 32, 3600.0, 128.0, 15000);
         TopologyNode lb2 = new TopologyNode("lb-standby", "Barracuda 640 Failover", TopologyNode.NodeType.LOAD_BALANCER, 260, 440, Location.MUMBAI, 32, 3600.0, 128.0, 15000);
@@ -2289,12 +2413,15 @@ public class TopologyCanvasView extends BorderPane {
 
                 gc.setFill(Color.web("#495057"));
                 gc.setFont(javafx.scene.text.Font.font("Arial", 8));
-                gc.fillText(n.getLocation().name(), x - 38, y);
+                gc.fillText(n.getLocation().name(), x - 38, y - 2);
 
                 gc.setFill(isClientActive ? Color.web("#166534") : Color.web("#dc2626"));
                 gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", javafx.scene.text.FontWeight.BOLD, 8));
                 if (isClientActive) {
-                    gc.fillText(String.format("RATE: %.0f r/s", n.getClientRateRps()), x - 38, y + 14);
+                    gc.fillText(String.format("RATE: %.0f r/s", n.getClientRateRps()), x - 38, y + 9);
+                    gc.setFill(Color.web("#475569"));
+                    gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 7));
+                    gc.fillText(n.getWorkloadBadge(), x - 38, y + 20);
                 } else {
                     gc.fillText("[OFFLINE]", x - 38, y + 14);
                 }
@@ -2340,22 +2467,27 @@ public class TopologyCanvasView extends BorderPane {
 
                 gc.setFill(Color.web("#495057"));
                 gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 8));
-                gc.fillText(n.getCores() + "c / " + (int) n.getRamGb() + "G / " + n.getLocation().name(), x - 40, y);
+                gc.fillText(n.getCores() + "c / " + (int) n.getRamGb() + "G / " + n.getLocation().name(), x - 40, y - 1);
+
+                // Queue depth and drops telemetry line
+                gc.setFill(n.getTotalDropped() > 0 ? Color.web("#dc3545") : Color.web("#64748b"));
+                gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 7));
+                gc.fillText(String.format("Q:%d/%d | Drop:%d", n.getCurrentQueueDepth(), n.getQueueLimit(), n.getTotalDropped()), x - 40, y + 8);
 
                 // Segmented green hardware capacity bar inside server box
                 double load = n.getCurrentLoadPercent();
                 gc.setFill(Color.web("#e2e8f0"));
-                gc.fillRect(x - 40, y + 6, 80, 8);
+                gc.fillRect(x - 40, y + 12, 80, 6);
                 gc.setStroke(Color.web("#b0c4de"));
-                gc.strokeRect(x - 40, y + 6, 80, 8);
+                gc.strokeRect(x - 40, y + 12, 80, 6);
 
                 Color barColor = load > 85.0 ? Color.web("#d9534f") : Color.web("#2e7d32");
                 gc.setFill(barColor);
-                gc.fillRect(x - 40, y + 6, (80 * (load / 100.0)), 8);
+                gc.fillRect(x - 40, y + 12, (80 * (load / 100.0)), 6);
 
                 gc.setFill(Color.web("#212529"));
                 gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", javafx.scene.text.FontWeight.BOLD, 7));
-                gc.fillText(String.format("%.0f%%", load), x + 16, y + 23);
+                gc.fillText(String.format("%.0f%%", load), x + 16, y + 24);
                 break;
 
             case CLOUD_REGION:

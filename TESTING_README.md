@@ -144,25 +144,48 @@ Server zeroBufferNode = new Server("Micro-01", Location.DELHI, edgeSpecs, 0);   
 ### A. Workload Computational Units (`Work.java`)
 ```java
 // Work(ramDemandMb, computationalComplexity)
-Work lightWork = new Work(10.0, 30.0);   // Fast static query
-Work heavyWork = new Work(128.0, 250.0); // Heavy image processing or ML inference
+Work lightWork = new Work(32.0, 30.0);    // Lightweight microservice
+Work webWork = new Work(128.0, 100.0);   // Standard Web CRUD transaction
+Work batchWork = new Work(1024.0, 500.0); // Heavy compute batch processing
+Work aiWork = new Work(8192.0, 2500.0);  // Heavy AI / LLM inference workload
 ```
 * **Execution duration formula:**
   $$\text{Duration} = \frac{\text{Work Complexity}}{\text{Server Clock Frequency (MHz)}}$$
 
-### B. Instantaneous Bursts
+### B. Client Node Workload Presets
+In both the GNS3-style CAD studio and the programmatic API, client traffic generators support realistic workload profiles:
+- **Lightweight Microservice**: 32 MB RAM / 30 cycles complexity
+- **Standard Web Application**: 128 MB RAM / 100 cycles complexity
+- **Heavy Compute Batch**: 1,024 MB RAM / 500 cycles complexity
+- **Heavy AI / LLM Inference**: 8,192 MB RAM / 2,500 cycles complexity
+- **Custom Workload**: Configurable RAM footprint and complexity cycles
+
+### C. Hardware Overload & Packet Drop Mechanics
+Packets drop physically and accurately when system capacity is exceeded:
+1. **Out-of-Memory (OOM) Drop (HTTP 503)**:
+   - Occurs when concurrent requests allocated on a server exceed physical RAM (`!srv.S.Ram.allocate(req.unit.ram)`).
+   - In live continuous mode, triggered when $(queueDepth + 1) \times requestRamMb > serverRamGb \times 1024$.
+2. **Backlog Queue Overflow Drop (HTTP 503)**:
+   - Occurs when pending requests waiting for an idle core exceed the socket backlog (`backlogQueue.size() >= queueLimit`).
+3. **Gateway Timeout Drop (HTTP 504)**:
+   - Occurs when a request waits in the server backlog longer than `ReliabilityPolicy.timeoutSeconds` (e.g. 3.0s).
+4. **Live Continuous Drain & Animated Drop Rendering**:
+   - Live continuous simulation models continuous core execution: $\text{drainRate} = (\text{cores} \times \text{clockSpeedMhz}) / \text{complexity}$.
+   - Overloaded servers show segmented load bars turning red (> 85%), backlog depth indicators, and red animated drop packets (`#dc3545`).
+
+### D. Instantaneous Bursts
 ```java
 // 200 requests arriving at exactly virtual time 1.0s from Delhi
 ArrayList<Request> burst = RequestHelper.createBurst(heavyWork, 200, 1.0, Location.DELHI);
 ```
 
-### C. Uniform Streams
+### E. Uniform Streams
 ```java
 // 500 requests spaced 0.01s apart (100 req/s arrival rate)
 ArrayList<Request> stream = RequestHelper.createUniformStream(lightWork, 500, 0.0, 0.01, Location.MUMBAI);
 ```
 
-### D. Poisson Arrival Process
+### F. Poisson Arrival Process
 ```java
 // 1,000 requests following an exponential distribution with lambda=200 req/s
 ArrayList<Request> poisson = RequestHelper.createPoissonStream(lightWork, 1000, 200.0, Location.BENGALURU, 42L);

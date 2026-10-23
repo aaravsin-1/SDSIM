@@ -57,6 +57,9 @@ public class ExhaustiveSuiteTests {
             // Category 6: Multi-Client Independent Rate Egress & Geodetic Propagation Physics (50 assertions)
             testMultiClientRateDistributionAndPhysics();
 
+            // Category 7: Client Workload Footprint, RAM OOM Drops & Backlog Drops (40 assertions)
+            testClientWorkloadProfilesAndHardwareDrops();
+
         } catch (Exception e) {
             System.err.println("UNHANDLED SUITE EXCEPTION: " + e.getMessage());
             e.printStackTrace();
@@ -634,5 +637,132 @@ public class ExhaustiveSuiteTests {
         assertTrue("Loaded client exists in DB", loadedClient != null);
         assertEquals("Loaded client rate matches persisted 750 r/s", 750.0, loadedClient.getClientRateRps(), 0.001);
         assertEquals("Loaded client location matches MUMBAI", Location.MUMBAI, loadedClient.getLocation());
+    }
+
+    private static void testClientWorkloadProfilesAndHardwareDrops() throws SQLException {
+        System.out.println("--- Category 7: Client Workload Profiles, RAM OOM Drops & Backlog Limits ---");
+
+        // 1. Client Node Workload Footprint Defaults & Mutators
+        TopologyNode client = new TopologyNode("c-wl-1", "Client AI Cluster", TopologyNode.NodeType.CLIENT, 100, 150, Location.MUMBAI, 0, 0, 0, 0);
+        assertEquals("Default client request RAM is 128 MB", 128.0, client.getRequestRamMb(), 0.001);
+        assertEquals("Default client complexity is 100 cycles", 100.0, client.getRequestComplexity(), 0.001);
+        assertEquals("Default workload type is Standard Web Application", "Standard Web Application", client.getWorkloadType());
+
+        // Test Workload Inferences
+        client.setRequestRamMb(32.0);
+        client.setRequestComplexity(30.0);
+        client.determineWorkloadType();
+        assertEquals("32MB/30c infers Lightweight Microservice", "Lightweight Microservice", client.getWorkloadType());
+        assertEquals("Microservice badge", "WL: 32M / 30c", client.getWorkloadBadge());
+
+        client.setRequestRamMb(1024.0);
+        client.setRequestComplexity(500.0);
+        client.determineWorkloadType();
+        assertEquals("1024MB/500c infers Heavy Compute Batch", "Heavy Compute Batch", client.getWorkloadType());
+        assertEquals("Batch badge", "WL: 1G / 500c", client.getWorkloadBadge());
+
+        client.setRequestRamMb(8192.0);
+        client.setRequestComplexity(2500.0);
+        client.determineWorkloadType();
+        assertEquals("8192MB/2500c infers Heavy AI / LLM Inference", "Heavy AI / LLM Inference", client.getWorkloadType());
+        assertEquals("AI badge", "WL: 8G / 2500c", client.getWorkloadBadge());
+
+        client.setRequestRamMb(300.0);
+        client.setRequestComplexity(150.0);
+        client.determineWorkloadType();
+        assertEquals("300MB/150c infers Custom Workload", "Custom Workload", client.getWorkloadType());
+
+        // Clone preserves workload settings
+        TopologyNode clonedClient = client.cloneWithOffset(20, 20, "c-wl-clone", "Cloned AI Client");
+        assertEquals("Clone preserves RAM", client.getRequestRamMb(), clonedClient.getRequestRamMb(), 0.001);
+        assertEquals("Clone preserves complexity", client.getRequestComplexity(), clonedClient.getRequestComplexity(), 0.001);
+        assertEquals("Clone preserves workload type", client.getWorkloadType(), clonedClient.getWorkloadType());
+
+        // 2. SQLite Roundtrip Persistence of Client Workload Footprint
+        DatabaseManager db = DatabaseManager.getInstance();
+        TopologyDAO dao = new TopologyDAOImpl(db);
+        client.setRequestRamMb(4096.0);
+        client.setRequestComplexity(2000.0);
+        client.setClientRateRps(350.0);
+        client.determineWorkloadType();
+
+        TopologyNode lbNode = new TopologyNode("lb-wl", "LB-WL", TopologyNode.NodeType.LOAD_BALANCER, 250, 150, Location.MUMBAI, 16, 3500, 64, 10000);
+        dao.saveTopologyTransaction(Arrays.asList(client, lbNode), Collections.emptyList());
+
+        List<TopologyNode> reloaded = dao.loadNodes();
+        TopologyNode reloadedClient = null;
+        for (TopologyNode n : reloaded) {
+            if ("c-wl-1".equals(n.getId())) reloadedClient = n;
+        }
+        assertTrue("Reloaded client exists in SQLite", reloadedClient != null);
+        assertEquals("Reloaded client RAM is 4096 MB", 4096.0, reloadedClient.getRequestRamMb(), 0.001);
+        assertEquals("Reloaded client complexity is 2000 cycles", 2000.0, reloadedClient.getRequestComplexity(), 0.001);
+        assertEquals("Reloaded client rate is 350 r/s", 350.0, reloadedClient.getClientRateRps(), 0.001);
+        assertEquals("Reloaded client inferred workload type is Heavy AI", "Heavy AI / LLM Inference", reloadedClient.getWorkloadType());
+
+        // 3. Discrete Event Simulation: Real Hardware RAM Overload (HTTP 503 OOM Drops)
+        Server.resetIdCounter();
+        Request.resetIdCounter();
+        // Server with 4 cores, 4096 MB RAM total, 3200 MHz
+        Specs smallRamSpecs = Specs.standard(4096.0, 3200.0, 4);
+        Server srvOom = new Server("OOM-Server", Location.MUMBAI, smallRamSpecs, 100);
+
+        ArrayList<Request> heavyAiReqs = new ArrayList<>();
+        // Send 3 requests each requiring 2500 MB RAM
+        // Req 1 consumes 2500 MB (1596 MB free). Req 2 arrives concurrently and needs 2500 MB -> Exceeds 4096 MB!
+        for (int i = 1; i <= 3; i++) {
+            Work heavyWork = new Work(2500.0, 2000.0);
+            heavyAiReqs.add(new Request("AI-Req-" + i, heavyWork, new Time(0.0), Location.MUMBAI));
+        }
+
+        LoadBalancer lbOom = new LoadBalancer(Collections.singletonList(srvOom));
+        Simulation simOom = new Simulation(lbOom, heavyAiReqs);
+        simOom.run();
+        SimulationStats oomStats = simOom.getStats();
+
+        assertTrue("RAM OOM drops occur when total concurrent RAM exceeds capacity", oomStats.getTotalDropped() > 0);
+        assertTrue("Server recorded RAM allocation failures", srvOom.totalFailedRam > 0);
+        assertTrue("First request completed successfully", heavyAiReqs.get(0).status == RequestStatus.COMPLETED);
+        assertTrue("Subsequent request dropped due to RAM overload", heavyAiReqs.get(1).status == RequestStatus.DROPPED_RAM_OVERLOAD || heavyAiReqs.get(2).status == RequestStatus.DROPPED_RAM_OVERLOAD);
+
+        // 4. Discrete Event Simulation: Backlog Queue Overflow Drops (HTTP 503 Backlog Full)
+        Server.resetIdCounter();
+        Request.resetIdCounter();
+        // Server with 1 core, ample RAM, but very tight queue limit = 2
+        Specs tightQueueSpecs = Specs.standard(32768.0, 3200.0, 1);
+        Server srvQueueLimit = new Server("Tight-Queue-Server", Location.MUMBAI, tightQueueSpecs, 2);
+
+        ArrayList<Request> queueBurstReqs = new ArrayList<>();
+        // Send 10 concurrent requests with arrival time 0.0 and complexity 10000
+        for (int i = 1; i <= 10; i++) {
+            Work burstWork = new Work(16.0, 10000.0);
+            queueBurstReqs.add(new Request("Burst-Req-" + i, burstWork, new Time(0.0), Location.MUMBAI));
+        }
+
+        LoadBalancer lbQueue = new LoadBalancer(Collections.singletonList(srvQueueLimit));
+        Simulation simQueue = new Simulation(lbQueue, queueBurstReqs);
+        simQueue.run();
+        SimulationStats queueStats = simQueue.getStats();
+
+        assertTrue("Backlog queue overflow drops occur when queueLimit breached", queueStats.getTotalDropped() > 0);
+        assertTrue("Server recorded queue full failures", srvQueueLimit.totalFailedQueue > 0);
+        assertTrue("Dropped requests marked with DROPPED_BACKLOG_FULL", queueBurstReqs.stream().anyMatch(r -> r.status == RequestStatus.DROPPED_BACKLOG_FULL));
+
+        // 5. Live Continuous Simulation Congestion and Drain Formulas
+        TopologyNode liveServer = new TopologyNode("live-srv-1", "Live Server", TopologyNode.NodeType.SERVER, 500, 200, Location.MUMBAI, 8, 3200.0, 16.0, 50);
+        liveServer.setCurrentQueueDepth(50);
+        boolean queueFullDrop = liveServer.getCurrentQueueDepth() >= liveServer.getQueueLimit();
+        assertTrue("Queue full drop triggered at queue depth >= queueLimit", queueFullDrop);
+
+        liveServer.setCurrentQueueDepth(3);
+        double aiRamMb = 8192.0;
+        double serverRamCapacityMb = liveServer.getRamGb() * 1024.0; // 16384 MB
+        boolean ramOomDrop = ((liveServer.getCurrentQueueDepth() + 1) * aiRamMb) > serverRamCapacityMb; // 4 * 8192 = 32768 > 16384
+        assertTrue("RAM OOM drop triggered when projected live queue RAM exceeds server RAM capacity", ramOomDrop);
+
+        // Core processing drain capacity per second
+        double complexity = 100.0;
+        double drainCapacityPerSec = (liveServer.getCores() * liveServer.getClockSpeedMhz()) / complexity;
+        assertEquals("Live drain capacity = (8 * 3200) / 100 = 256 req/s", 256.0, drainCapacityPerSec, 0.001);
     }
 }

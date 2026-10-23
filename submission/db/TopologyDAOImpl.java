@@ -53,9 +53,9 @@ public class TopologyDAOImpl implements TopologyDAO {
                     psNode.setDouble(4, n.getX());
                     psNode.setDouble(5, n.getY());
                     psNode.setString(6, n.getRegion());
-                    psNode.setInt(7, n.getCores());
+                    psNode.setInt(7, n.getType() == TopologyNode.NodeType.CLIENT ? (int) n.getRequestComplexity() : n.getCores());
                     psNode.setDouble(8, n.getType() == TopologyNode.NodeType.CLIENT ? n.getClientRateRps() : n.getClockSpeedMhz());
-                    psNode.setDouble(9, n.getRamGb());
+                    psNode.setDouble(9, n.getType() == TopologyNode.NodeType.CLIENT ? n.getRequestRamMb() : n.getRamGb());
                     psNode.setInt(10, n.getQueueLimit());
                     psNode.setString(11, n.getStatus());
                     psNode.setString(12, n.getIpAddress());
@@ -128,8 +128,11 @@ public class TopologyDAOImpl implements TopologyDAO {
                 }
 
                 TopologyNode node = new TopologyNode(id, name, type, x, y, loc, cores, clock, ram, queue, ip, port);
-                if (type == TopologyNode.NodeType.CLIENT && clock > 0) {
-                    node.setClientRateRps(clock);
+                if (type == TopologyNode.NodeType.CLIENT) {
+                    if (clock > 0) node.setClientRateRps(clock);
+                    if (cores > 0) node.setRequestComplexity(cores);
+                    if (ram > 0) node.setRequestRamMb(ram);
+                    node.determineWorkloadType();
                 }
                 node.setStatus(status);
                 list.add(node);

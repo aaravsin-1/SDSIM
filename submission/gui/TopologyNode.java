@@ -39,6 +39,9 @@ public class TopologyNode {
     private int port;
     private int currentQueueDepth;
     private double clientRateRps = 250.0;
+    private double requestRamMb = 128.0;
+    private double requestComplexity = 100.0;
+    private String workloadType = "Standard Web Application";
     private ServerEntity serverEntity;
     private static int clientIpCounter = 21;
     private static int serverIpCounter = 11;
@@ -279,12 +282,61 @@ public class TopologyNode {
         this.clientRateRps = Math.max(1.0, clientRateRps);
     }
 
+    public double getRequestRamMb() {
+        return requestRamMb;
+    }
+
+    public void setRequestRamMb(double requestRamMb) {
+        this.requestRamMb = Math.max(1.0, requestRamMb);
+    }
+
+    public double getRequestComplexity() {
+        return requestComplexity;
+    }
+
+    public void setRequestComplexity(double requestComplexity) {
+        this.requestComplexity = Math.max(1.0, requestComplexity);
+    }
+
+    public String getWorkloadType() {
+        return workloadType;
+    }
+
+    public void setWorkloadType(String workloadType) {
+        this.workloadType = (workloadType != null && !workloadType.isEmpty()) ? workloadType : "Standard Web Application";
+    }
+
+    public void determineWorkloadType() {
+        if (requestRamMb >= 4096.0 || requestComplexity >= 2000.0) {
+            this.workloadType = "Heavy AI / LLM Inference";
+        } else if (requestRamMb >= 1024.0 || requestComplexity >= 400.0) {
+            this.workloadType = "Heavy Compute Batch";
+        } else if (requestRamMb <= 48.0 && requestComplexity <= 50.0) {
+            this.workloadType = "Lightweight Microservice";
+        } else if (Math.abs(requestRamMb - 128.0) < 1.0 && Math.abs(requestComplexity - 100.0) < 1.0) {
+            this.workloadType = "Standard Web Application";
+        } else {
+            this.workloadType = "Custom Workload";
+        }
+    }
+
+    public String getWorkloadBadge() {
+        if (requestRamMb >= 1024.0) {
+            return String.format("WL: %.0fG / %.0fc", requestRamMb / 1024.0, requestComplexity);
+        } else {
+            return String.format("WL: %.0fM / %.0fc", requestRamMb, requestComplexity);
+        }
+    }
+
     public TopologyNode cloneWithOffset(double dx, double dy, String newId, String newName) {
         TopologyNode clone = new TopologyNode(newId, newName, type, x + dx, y + dy, location, cores, clockSpeedMhz, ramGb, queueLimit);
         clone.setStatus(status);
         clone.setIpAddress(ipAddress);
         clone.setPort(port);
         clone.setClientRateRps(clientRateRps);
+        clone.setRequestRamMb(requestRamMb);
+        clone.setRequestComplexity(requestComplexity);
+        clone.setWorkloadType(workloadType);
         return clone;
     }
 
