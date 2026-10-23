@@ -44,6 +44,12 @@ public class BenchmarkArenaView extends BorderPane {
     private final ProgressBar progressBar = new ProgressBar(0.0);
     private final Label lblStatus = new Label("Ready to benchmark.");
 
+    private Runnable onBenchmarkCompletedCallback;
+
+    public void setOnBenchmarkCompleted(Runnable callback) {
+        this.onBenchmarkCompletedCallback = callback;
+    }
+
     public BenchmarkArenaView() {
         setPadding(new Insets(12));
         setStyle("-fx-background-color: #e9edf2;");
@@ -309,6 +315,9 @@ public class BenchmarkArenaView extends BorderPane {
             progressBar.setProgress(1.0);
             lblStatus.setText("All algorithms benchmarked and committed to SQLite.");
             loadRunsFromDatabase();
+            if (onBenchmarkCompletedCallback != null) {
+                onBenchmarkCompletedCallback.run();
+            }
             showAlert(Alert.AlertType.INFORMATION, "Benchmark Completed",
                     "Simulated " + reqCount + " requests across " + selectedAlgos.size() + " algorithms.\nResults committed to SQLite benchmark_runs & request_logs.");
         });

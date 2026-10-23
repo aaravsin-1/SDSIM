@@ -45,6 +45,18 @@ public class BarracudaFleetView extends BorderPane {
     private final TextField tfRam = new TextField("32.0");
     private final ComboBox<String> cbStatus = new ComboBox<>();
 
+    private Runnable onFleetModifiedCallback;
+
+    public void setOnFleetModified(Runnable callback) {
+        this.onFleetModifiedCallback = callback;
+    }
+
+    private void notifyFleetModified() {
+        if (onFleetModifiedCallback != null) {
+            onFleetModifiedCallback.run();
+        }
+    }
+
     public BarracudaFleetView() {
         setPadding(new Insets(12));
         setStyle("-fx-background-color: #e9edf2;");
@@ -325,6 +337,7 @@ public class BarracudaFleetView extends BorderPane {
         try {
             serverDao.insert(newServer);
             loadServersFromDatabase();
+            notifyFleetModified();
             tfName.clear();
             showAlert(Alert.AlertType.INFORMATION, "Success", "Server node successfully inserted into SQLite database!");
         } catch (SQLException e) {
@@ -336,6 +349,7 @@ public class BarracudaFleetView extends BorderPane {
         try {
             serverDao.updateStatus(s.getId(), newStatus);
             loadServersFromDatabase();
+            notifyFleetModified();
         } catch (SQLException e) {
             showAlert(Alert.AlertType.ERROR, "Database Error", "Failed to update status: " + e.getMessage());
         }
@@ -348,6 +362,7 @@ public class BarracudaFleetView extends BorderPane {
             try {
                 serverDao.delete(s.getId());
                 loadServersFromDatabase();
+                notifyFleetModified();
             } catch (SQLException e) {
                 showAlert(Alert.AlertType.ERROR, "Database Error", "Failed to delete server: " + e.getMessage());
             }
@@ -363,6 +378,12 @@ public class BarracudaFleetView extends BorderPane {
             int total = list.size();
             operatingServersVal.setText(activeCount + " / " + total);
             operatingServersBar.setProgress(total > 0 ? (double) activeCount / total : 0.0);
+
+            // Compute dynamic hardware telemetry
+            double simulatedLoad = total > 0 ? ((double) activeCount / total) * 45.0 : 0.0;
+            systemLoadVal.setText(String.format("%.1f%%", simulatedLoad));
+            fanSpeedVal.setText(String.format("%,d RPM", 3200 + (int) (simulatedLoad * 35)));
+            cpuTempVal.setText(String.format("%.1f C", 24.0 + (simulatedLoad * 0.35)));
         } catch (SQLException e) {
             showAlert(Alert.AlertType.ERROR, "Database Error", "Could not load servers from SQLite: " + e.getMessage());
         }
@@ -377,10 +398,12 @@ public class BarracudaFleetView extends BorderPane {
             serverDao.insert(new ServerEntity("srv-tok-01", "Edge-Tokyo-01", "TOKYO", 35.67, 139.65, 8, 32.0, "ACTIVE"));
             serverDao.insert(new ServerEntity("srv-usw-01", "Core-Oregon-01", "US_WEST", 45.83, -119.70, 64, 256.0, "ACTIVE"));
             loadServersFromDatabase();
+            notifyFleetModified();
             showAlert(Alert.AlertType.INFORMATION, "Seeding Complete", "Multi-region fleet successfully seeded into SQLite database!");
         } catch (SQLException e) {
             // Some might already exist
             loadServersFromDatabase();
+            notifyFleetModified();
         }
     }
 

@@ -58,6 +58,35 @@ public class JplbApplication extends Application {
         grafanaView = new GrafanaDashboardView();
         benchmarkView = new BenchmarkArenaView();
 
+        // Wire console logger
+        topologyView.setLogger(this::logToTerminal);
+
+        // Wire simulation completion across all views
+        topologyView.setOnSimulationComplete(stats -> {
+            Platform.runLater(() -> {
+                grafanaView.updateFromStats(stats);
+                fleetView.loadServersFromDatabase();
+                benchmarkView.loadRunsFromDatabase();
+                logToTerminal(String.format("[TELEMETRY] Broadcasted %s run to Grafana and Benchmark Arena.", stats.algorithmName));
+            });
+        });
+
+        // Wire bidirectional synchronization between Topology Canvas and Fleet Manager
+        topologyView.setOnFleetModified(() -> {
+            Platform.runLater(() -> fleetView.loadServersFromDatabase());
+        });
+
+        fleetView.setOnFleetModified(() -> {
+            Platform.runLater(() -> topologyView.syncFromDatabase());
+        });
+
+        benchmarkView.setOnBenchmarkCompleted(() -> {
+            Platform.runLater(() -> {
+                grafanaView.loadTelemetryFromDatabase();
+                logToTerminal("[TELEMETRY] Benchmark Arena completed runs; Grafana telemetry reloaded.");
+            });
+        });
+
         Tab tabTopology = new Tab("Status (GNS3 Topology)", topologyView);
         Tab tabFleet = new Tab("Server Health (Fleet Manager)", fleetView);
         Tab tabGrafana = new Tab("Performance Statistics (Telemetry)", grafanaView);
