@@ -39,7 +39,8 @@ public class HpxAdaptiveStealingAlgorithm implements LoadBalancingAlgorithm {
         double lowestCost = Double.MAX_VALUE;
 
         for (Server s : servers) {
-            if (!s.canAccept(request)) {
+            int committedLoad = Math.max(s.backlog(), s.inFlightRequests);
+            if (!s.canAccept(request) || committedLoad >= s.queueLimit) {
                 continue;
             }
 
@@ -63,7 +64,7 @@ public class HpxAdaptiveStealingAlgorithm implements LoadBalancingAlgorithm {
             }
 
             // 5. Active Backpressure: As backlog approaches limit, cost spikes exponentially
-            double bufferUtilization = (double) s.backlog() / Math.max(1, s.queueLimit);
+            double bufferUtilization = (double) committedLoad / Math.max(1, s.queueLimit);
             double backpressurePenalty = (bufferUtilization > 0.70) ? Math.pow(bufferUtilization * 10.0, 2) * 0.01 : 0.0;
 
             // Total composite scheduling score
@@ -75,14 +76,20 @@ public class HpxAdaptiveStealingAlgorithm implements LoadBalancingAlgorithm {
             }
         }
 
-        // Fallback if all are saturated
+        // Fallback if all are saturated: pick server with lowest core queue ratio
         if (bestServer == null && !servers.isEmpty()) {
-            bestServer = servers.getFirst();
+            Server minLoadServer = servers.getFirst();
+            double minRatio = Double.MAX_VALUE;
+            for (Server s : servers) {
+                double r = (double) s.inFlightRequests / Math.max(1, s.S.Cpu.cores);
+                if (r < minRatio) {
+                    minRatio = r;
+                    minLoadServer = s;
+                }
+            }
+            bestServer = minLoadServer;
         }
 
-        if (bestServer != null) {
-            bestServer.inFlightRequests++;
-        }
         return bestServer;
     }
 

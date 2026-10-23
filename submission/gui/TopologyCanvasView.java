@@ -116,6 +116,17 @@ public class TopologyCanvasView extends BorderPane {
     private int windowCompleted = 0;
     private int windowDropped = 0;
     private final Random liveRng = new Random(42);
+    private LoadBalancingAlgorithm liveAlgo = null;
+    private String lastSelectedAlgoName = null;
+
+    private LoadBalancingAlgorithm getActiveLiveAlgorithm() {
+        String algoName = algoSelector.getValue();
+        if (liveAlgo == null || !Objects.equals(algoName, lastSelectedAlgoName)) {
+            liveAlgo = getSelectedAlgorithm();
+            lastSelectedAlgoName = algoName;
+        }
+        return liveAlgo;
+    }
 
     // Node & Link Inspector Controls
     private final Label inspectorTitle = new Label("OBJECT INSPECTOR");
@@ -321,6 +332,11 @@ public class TopologyCanvasView extends BorderPane {
                 "Round Robin"
         );
         algoSelector.setValue("Peak EWMA P2C (SOTA)");
+        algoSelector.setOnAction(e -> {
+            liveAlgo = null;
+            lastSelectedAlgoName = null;
+            render();
+        });
 
         cbLoadProfile.getItems().clear();
         cbLoadProfile.getItems().addAll(
@@ -1489,22 +1505,8 @@ public class TopologyCanvasView extends BorderPane {
                     dispatchLiveSimulationStep(dt);
 
                     // Continuous server CPU execution and queue drain
-                    double avgClientComplexity = 100.0;
-                    double avgClientRam = 128.0;
-                    int activeClientCount = 0;
-                    double sumComp = 0.0;
-                    double sumRam = 0.0;
-                    for (TopologyNode n : nodes) {
-                        if (n.getType() == TopologyNode.NodeType.CLIENT && "ACTIVE".equalsIgnoreCase(n.getStatus())) {
-                            sumComp += n.getRequestComplexity();
-                            sumRam += n.getRequestRamMb();
-                            activeClientCount++;
-                        }
-                    }
-                    if (activeClientCount > 0) {
-                        avgClientComplexity = sumComp / activeClientCount;
-                        avgClientRam = sumRam / activeClientCount;
-                    }
+                    double avgClientComplexity = getLiveAvgComplexity();
+                    double avgClientRam = getLiveAvgRam();
 
                     for (TopologyNode srv : nodes) {
                         if (srv.getType() == TopologyNode.NodeType.SERVER && "ACTIVE".equalsIgnoreCase(srv.getStatus())) {
@@ -1512,8 +1514,9 @@ public class TopologyCanvasView extends BorderPane {
                             double drainRate = (srv.getCores() * srv.getClockSpeedMhz()) / Math.max(10.0, avgClientComplexity);
                             double acc = serverWorkAccumulators.getOrDefault(srv.getId(), 0.0) + drainRate * dt;
                             int completed = (int) acc;
+                            int drained = 0;
                             if (completed > 0) {
-                                int drained = Math.min(srv.getCurrentQueueDepth(), completed);
+                                drained = Math.min(srv.getCurrentQueueDepth(), completed);
                                 srv.setCurrentQueueDepth(srv.getCurrentQueueDepth() - drained);
                                 srv.setTotalCompleted(srv.getTotalCompleted() + drained);
                                 liveTotalCompleted += drained;
@@ -1523,11 +1526,12 @@ public class TopologyCanvasView extends BorderPane {
                             serverWorkAccumulators.put(srv.getId(), acc);
 
                             // Calculate instantaneous hardware load percent
+                            double throughputLoad = Math.min(100.0, (drained / Math.max(0.001, drainRate * dt)) * 100.0);
                             double coreLoad = Math.min(100.0, ((double) srv.getCurrentQueueDepth() / Math.max(1, srv.getCores())) * 100.0);
                             double ramUsedMb = srv.getCurrentQueueDepth() * avgClientRam;
                             double ramLoad = Math.min(100.0, (ramUsedMb / (srv.getRamGb() * 1024.0)) * 100.0);
-                            double targetLoad = Math.max(coreLoad, ramLoad);
-                            if (srv.getCurrentQueueDepth() == 0) {
+                            double targetLoad = Math.max(throughputLoad, Math.max(coreLoad, ramLoad));
+                            if (srv.getCurrentQueueDepth() == 0 && drained == 0) {
                                 targetLoad = 0.0;
                             }
                             double current = srv.getCurrentLoadPercent();
@@ -1668,6 +1672,32 @@ public class TopologyCanvasView extends BorderPane {
         return sum;
     }
 
+    public double getLiveAvgComplexity() {
+        double sumComp = 0.0;
+        double sumRates = 0.0;
+        for (TopologyNode n : nodes) {
+            if (n.getType() == TopologyNode.NodeType.CLIENT && "ACTIVE".equalsIgnoreCase(n.getStatus())) {
+                double r = n.getClientRateRps();
+                sumComp += n.getRequestComplexity() * r;
+                sumRates += r;
+            }
+        }
+        return sumRates > 0 ? (sumComp / sumRates) : 100.0;
+    }
+
+    public double getLiveAvgRam() {
+        double sumRam = 0.0;
+        double sumRates = 0.0;
+        for (TopologyNode n : nodes) {
+            if (n.getType() == TopologyNode.NodeType.CLIENT && "ACTIVE".equalsIgnoreCase(n.getStatus())) {
+                double r = n.getClientRateRps();
+                sumRam += n.getRequestRamMb() * r;
+                sumRates += r;
+            }
+        }
+        return sumRates > 0 ? (sumRam / sumRates) : 128.0;
+    }
+
     private void updateLiveThrottleLabel() {
         double agg = getActiveClientsAggregateRate();
         double throttle = sliderLiveRate.getValue() / 100.0;
@@ -1710,6 +1740,11 @@ public class TopologyCanvasView extends BorderPane {
             n.setCurrentQueueDepth(0);
         }
         lblLiveMetrics.setText("LIVE TRAFFIC: STOPPED / IDLE");
+        if (liveAlgo != null) {
+            liveAlgo.reset();
+            liveAlgo = null;
+        }
+        lastSelectedAlgoName = null;
         render();
         if (onLiveStopped != null) {
             onLiveStopped.run();
@@ -1778,16 +1813,37 @@ public class TopologyCanvasView extends BorderPane {
             return;
         }
 
+        double avgLiveClientRam = getLiveAvgRam();
         List<Server> fleet = new ArrayList<>();
         Map<Integer, TopologyNode> sidMap = new HashMap<>();
         Server.resetIdCounter();
         for (TopologyNode sn : activeConnectedServers) {
             Server s = sn.toServer();
+            int qDepth = sn.getCurrentQueueDepth();
+            s.inFlightRequests = qDepth;
+            for (int k = 0; k < qDepth; k++) {
+                s.backlogQueue.add(new Request("dummy", new Work(sn.getRequestRamMb(), sn.getRequestComplexity()), Time.zero(), sn.getLocation()));
+            }
+            int activeCores = (int) Math.round((sn.getCurrentLoadPercent() / 100.0) * sn.getCores());
+            for (int k = 0; k < activeCores; k++) {
+                s.S.Cpu.acquireCore();
+            }
+            double usedRam = qDepth * avgLiveClientRam;
+            s.S.Ram.allocate(Math.min(sn.getRamGb() * 1024.0, usedRam));
+            s.available_ram = Math.max(0.0, (sn.getRamGb() * 1024.0) - usedRam);
+
+            if (qDepth >= sn.getQueueLimit() || ((qDepth + 1) * avgLiveClientRam) > (sn.getRamGb() * 1024.0)) {
+                while (s.backlogQueue.size() < s.queueLimit) {
+                    s.backlogQueue.add(new Request("dummy", new Work(sn.getRequestRamMb(), sn.getRequestComplexity()), Time.zero(), sn.getLocation()));
+                }
+                s.status = "QUEUE_FULL";
+            }
+
             fleet.add(s);
             sidMap.put(s.sid, sn);
         }
 
-        LoadBalancingAlgorithm algo = getSelectedAlgorithm();
+        LoadBalancingAlgorithm algo = getActiveLiveAlgorithm();
 
         for (TopologyNode c : activeClients) {
             Link clientLink = findLinkBetween(c, lbNode);
@@ -1820,6 +1876,17 @@ public class TopologyCanvasView extends BorderPane {
                                 packets.add(new AnimatedPacket(srvLink, 0.055, false, true)); // Red drop packet
                             } else {
                                 targetNode.setCurrentQueueDepth(targetNode.getCurrentQueueDepth() + 1);
+                                chosen.inFlightRequests++;
+                                chosen.backlogQueue.add(dummyReq);
+                                chosen.S.Ram.allocate(c.getRequestRamMb());
+                                chosen.available_ram = Math.max(0.0, chosen.available_ram - c.getRequestRamMb());
+                                if (targetNode.getCurrentQueueDepth() >= targetNode.getQueueLimit() ||
+                                        ((targetNode.getCurrentQueueDepth() + 1) * c.getRequestRamMb()) > (targetNode.getRamGb() * 1024.0)) {
+                                    while (chosen.backlogQueue.size() < chosen.queueLimit) {
+                                        chosen.backlogQueue.add(dummyReq);
+                                    }
+                                    chosen.status = "QUEUE_FULL";
+                                }
                                 packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
                                 packets.add(new AnimatedPacket(srvLink, 0.035 + liveRng.nextDouble() * 0.02, false, false));
                             }

@@ -66,7 +66,6 @@ public class PeakEwmaP2CAlgorithm implements LoadBalancingAlgorithm {
             chosen = (cost1 <= cost2) ? s1 : s2;
         }
 
-        chosen.inFlightRequests++;
         return chosen;
     }
 

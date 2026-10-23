@@ -86,9 +86,6 @@ public class PredictiveLatencyGradientAlgorithm implements LoadBalancingAlgorith
             optimalServer = servers.getFirst();
         }
 
-        if (optimalServer != null) {
-            optimalServer.inFlightRequests++;
-        }
         return optimalServer;
     }
 
