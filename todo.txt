@@ -1,0 +1,4 @@
+- write unit tests
+
+- split classes into seperate files as work is getting harder to navigate
+

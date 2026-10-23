@@ -1,0 +1,112 @@
+{
+  // JPLB Cluster Configuration File
+  // Defines server topology, hardware specs, and scheduled incoming traffic
+  "simulationName": "Pan-India Geo-Distributed Cloud Cluster",
+  "algorithm": "Geo-Proximity",
+  "servers": [
+    {
+      "name": "DC-Mumbai-Core",
+      "location": "MUMBAI",
+      "ramMb": 65536,
+      "clockSpeedMhz": 3800,
+      "cores": 32,
+      "queueLimit": 10000
+    },
+    {
+      "name": "DC-Bengaluru-App",
+      "location": "BENGALURU",
+      "ramMb": 32768,
+      "clockSpeedMhz": 3400,
+      "cores": 16,
+      "queueLimit": 5000
+    },
+    {
+      "name": "DC-Delhi-Edge",
+      "location": "DELHI",
+      "ramMb": 16384,
+      "clockSpeedMhz": 3000,
+      "cores": 8,
+      "queueLimit": 2500
+    },
+    {
+      "name": "DC-Hyderabad-Edge",
+      "location": "HYDERABAD",
+      "ramMb": 8192,
+      "clockSpeedMhz": 2600,
+      "cores": 4,
+      "queueLimit": 1000
+    }
+  ],
+  "requests": [
+    {
+      "query": "GET /api/v1/auth/login",
+      "location": "DELHI",
+      "ramMb": 12,
+      "complexity": 80,
+      "arrivalTimeSec": 0.00
+    },
+    {
+      "query": "POST /api/v1/payments/checkout",
+      "location": "MUMBAI",
+      "ramMb": 25,
+      "complexity": 180,
+      "arrivalTimeSec": 0.01
+    },
+    {
+      "query": "GET /api/v1/catalog/products?page=1",
+      "location": "BENGALURU",
+      "ramMb": 16,
+      "complexity": 95,
+      "arrivalTimeSec": 0.02
+    },
+    {
+      "query": "POST /api/v1/ai/generate-summary",
+      "location": "HYDERABAD",
+      "ramMb": 48,
+      "complexity": 350,
+      "arrivalTimeSec": 0.03
+    },
+    {
+      "query": "GET /api/v1/users/profile",
+      "location": "DELHI",
+      "ramMb": 8,
+      "complexity": 40,
+      "arrivalTimeSec": 0.05
+    },
+    {
+      "query": "PUT /api/v1/orders/update",
+      "location": "MUMBAI",
+      "ramMb": 20,
+      "complexity": 140,
+      "arrivalTimeSec": 0.08
+    },
+    {
+      "query": "GET /api/v1/analytics/realtime",
+      "location": "BENGALURU",
+      "ramMb": 32,
+      "complexity": 220,
+      "arrivalTimeSec": 0.10
+    },
+    {
+      "query": "POST /api/v1/video/transcode-job",
+      "location": "CHENNAI",
+      "ramMb": 64,
+      "complexity": 450,
+      "arrivalTimeSec": 0.12
+    },
+    {
+      "query": "GET /api/v1/healthz",
+      "location": "DELHI",
+      "ramMb": 4,
+      "complexity": 15,
+      "arrivalTimeSec": 0.15
+    },
+    {
+      "query": "POST /api/v1/search?q=load+balancer",
+      "location": "MUMBAI",
+      "ramMb": 28,
+      "complexity": 160,
+      "arrivalTimeSec": 0.18
+    }
+  ]
+}
