@@ -90,12 +90,12 @@ public class TopologyCanvasView extends BorderPane {
         canvas.heightProperty().addListener((obs, oldV, newV) -> render());
 
         setupMouseInteractions();
-        initDefaultTopology();
-
         setTop(createTopControlToolbar());
         setLeft(createLeftPalette());
         setCenter(canvasPane);
         setRight(createRightInspector());
+
+        initDefaultTopology();
 
         // Start animation render loop (~60 FPS)
         AnimationTimer timer = new AnimationTimer() {
@@ -560,7 +560,9 @@ public class TopologyCanvasView extends BorderPane {
                 gc.setFill(Color.web("#38bdf8"));
                 gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 8));
                 gc.fillText("VIP: 10.0.0.1", x - 30, y + 6);
-                gc.fillText(algoSelector.getValue().split(" ")[0], x - 28, y + 18);
+                String algoText = (algoSelector != null && algoSelector.getValue() != null)
+                        ? algoSelector.getValue().split(" ")[0] : "P2C-EWMA";
+                gc.fillText(algoText, x - 28, y + 18);
                 break;
 
             case CLOUD_REGION:
