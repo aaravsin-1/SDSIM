@@ -1652,7 +1652,7 @@ public class TopologyCanvasView extends BorderPane {
                         }
                         return false;
                     });
-                    if (!returnPackets.isEmpty()) {
+                    if (!returnPackets.isEmpty() && packets.size() < 120) {
                         packets.addAll(returnPackets);
                     }
                     render();
@@ -1872,8 +1872,10 @@ public class TopologyCanvasView extends BorderPane {
                                 windowDropped++;
                                 targetNode.setTotalDropped(targetNode.getTotalDropped() + 1);
                                 c.setTotalDropped(c.getTotalDropped() + 1);
-                                packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
-                                packets.add(new AnimatedPacket(srvLink, 0.055, false, true)); // Red drop packet
+                                if (packets.size() < 120) {
+                                    packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
+                                    packets.add(new AnimatedPacket(srvLink, 0.055, false, true)); // Red drop packet
+                                }
                             } else {
                                 targetNode.setCurrentQueueDepth(targetNode.getCurrentQueueDepth() + 1);
                                 chosen.inFlightRequests++;
@@ -1887,8 +1889,10 @@ public class TopologyCanvasView extends BorderPane {
                                     }
                                     chosen.status = "QUEUE_FULL";
                                 }
-                                packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
-                                packets.add(new AnimatedPacket(srvLink, 0.035 + liveRng.nextDouble() * 0.02, false, false));
+                                if (packets.size() < 120) {
+                                    packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
+                                    packets.add(new AnimatedPacket(srvLink, 0.035 + liveRng.nextDouble() * 0.02, false, false));
+                                }
                             }
                         } else {
                             liveTotalDropped++;
