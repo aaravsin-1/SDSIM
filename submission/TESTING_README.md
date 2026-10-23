@@ -19,26 +19,37 @@ A practical, step-by-step handbook for engineers, researchers, and students to b
 
 ## 1. Quick Start
 
-To keep your workspace 100% clean of `.class` files, always compile with `-d bin` and run with `-cp bin`.
+To keep your workspace 100% clean of `.class` files, always compile with `-d bin`.
 
-### Compile Everything
+### Launch the Scientific Desktop Studio (GNS3 Topology & Barracuda Appliance GUI)
 ```bash
-javac -d bin submission/*.java submission/examples/*.java
+./run_gui.sh
+```
+
+### Compile Everything Cleanly
+```bash
+javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics -cp "bin:lib/*:lib/javafx/*" submission/*.java submission/db/*.java submission/gui/*.java submission/examples/*.java
 ```
 
 ### Run Existing Benchmark Suites
 ```bash
-# Compare all 6 standard algorithms side-by-side
-java -cp bin submission.Main --benchmark 300
+# 1. Launch interactive desktop GUI studio
+./run_gui.sh
 
-# Run the 7-algorithm multi-regime SOTA experiment
-java -cp bin submission.examples.SotaAlgorithmsExperiment
+# 2. Verify Unit 4: JDBC architecture, SQLite CRUD, and transaction commit/rollback
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.DatabaseIntegrationExample
 
-# Run automated capacity ramp-up load testing (find breaking points)
-java -cp bin submission.examples.CapacityPlanningExample
+# 3. Run automated test suite (43/43 assertions across simulation, JDBC, and GUI)
+java --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.UnitTests
 
-# Run automated unit tests (31/31 assertions)
-java -cp bin submission.UnitTests
+# 4. Compare all 6 standard algorithms side-by-side
+java -cp "bin:lib/*" submission.Main --benchmark 300
+
+# 5. Run the 7-algorithm multi-regime SOTA experiment
+java -cp "bin:lib/*" submission.examples.SotaAlgorithmsExperiment
+
+# 6. Run automated capacity ramp-up load testing (find breaking points)
+java -cp "bin:lib/*" submission.examples.CapacityPlanningExample
 ```
 
 ---
