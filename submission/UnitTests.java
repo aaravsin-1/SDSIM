@@ -1,6 +1,8 @@
 package submission;
 
 import java.util.*;
+import submission.db.*;
+import submission.gui.TopologyNode;
 
 /**
  * Built-in Unit Test Suite for JPLB (Java Parallel Load Balancer).
@@ -34,6 +36,8 @@ public class UnitTests {
         testJsonConfigParser();
         testRequestTimeoutFailure();
         testClientRetryPolicy();
+        testUnit4JdbcAndTransactions();
+        testUnit5TopologyNodes();
 
         System.out.println("------------------------------------------------------------------------------------------");
         System.out.printf(" TEST RESULTS: %d/%d Passed (%s)%n",
@@ -251,5 +255,73 @@ public class UnitTests {
 
         // Verify retries were created and attempted
         assertTrue("Retries were attempted (> 2 total requests in log)", requests.size() > 2);
+    }
+
+    private static void testUnit4JdbcAndTransactions() {
+        try {
+            DatabaseManager dbManager = DatabaseManager.getInstance();
+            dbManager.clearAllData();
+
+            ServerDAO serverDao = new ServerDAOImpl(dbManager);
+            BenchmarkRunDAO runDao = new BenchmarkRunDAOImpl(dbManager);
+
+            // 1. Server DAO CRUD
+            ServerEntity s = new ServerEntity("t-srv-01", "Test-Server-01", "MUMBAI", 19.07, 72.87, 8, 32.0, "ACTIVE");
+            serverDao.insert(s);
+            assertTrue("Unit 4: Server inserted into DB", serverDao.findById("t-srv-01").isPresent());
+
+            s.setStatus("DRAINING");
+            serverDao.update(s);
+            Optional<ServerEntity> updated = serverDao.findById("t-srv-01");
+            assertTrue("Unit 4: Server status updated to DRAINING", updated.isPresent() && "DRAINING".equals(updated.get().getStatus()));
+
+            // 2. Transaction Commit
+            String runId = "test-run-" + UUID.randomUUID().toString().substring(0, 8);
+            BenchmarkRunEntity run = new BenchmarkRunEntity(runId, System.currentTimeMillis(), "TestAlgo", 100, 100, 0, 500.0, 10.0, 20.0, 30.0, 50.0);
+            List<RequestLogEntity> logs = new ArrayList<>();
+            logs.add(new RequestLogEntity(runId, "req-1", "t-srv-01", 12.0, "COMPLETED", 1024));
+            logs.add(new RequestLogEntity(runId, "req-2", "t-srv-01", 14.0, "COMPLETED", 1024));
+
+            runDao.saveRunWithLogsTransaction(run, logs);
+            assertTrue("Unit 4: Transaction committed BenchmarkRun", runDao.findById(runId).isPresent());
+            assertEquals("Unit 4: Transaction committed 2 logs", 2, runDao.findLogsByRunId(runId).size(), 0);
+
+            // 3. Transaction Rollback on Error
+            String badRunId = "bad-run-" + UUID.randomUUID().toString().substring(0, 8);
+            BenchmarkRunEntity badRun = new BenchmarkRunEntity(badRunId, System.currentTimeMillis(), "BadAlgo", 10, 5, 5, 50.0, 10.0, 20.0, 30.0, 50.0);
+            List<RequestLogEntity> corruptLogs = new ArrayList<>();
+            corruptLogs.add(new RequestLogEntity(badRunId, "req-ok", "t-srv-01", 10.0, "COMPLETED", 512));
+            corruptLogs.add(new RequestLogEntity(badRunId, "req-bad", "t-srv-01", -50.0, "ERROR", 0)); // Triggers rollback
+
+            boolean rollbackTriggered = false;
+            try {
+                runDao.saveRunWithLogsTransaction(badRun, corruptLogs);
+            } catch (Exception e) {
+                rollbackTriggered = true;
+            }
+            assertTrue("Unit 4: Rollback triggered on corrupt record", rollbackTriggered);
+            assertTrue("Unit 4: Bad run not persisted after rollback", !runDao.findById(badRunId).isPresent());
+            assertEquals("Unit 4: Zero logs persisted after rollback", 0, runDao.findLogsByRunId(badRunId).size(), 0);
+
+            // Clean up
+            serverDao.delete("t-srv-01");
+            assertTrue("Unit 4: Server deleted from DB", !serverDao.findById("t-srv-01").isPresent());
+
+        } catch (Exception e) {
+            System.err.println("Unit 4 test failed: " + e.getMessage());
+            assertTrue("Unit 4 tests passed without exception", false);
+        }
+    }
+
+    private static void testUnit5TopologyNodes() {
+        TopologyNode node = new TopologyNode("n-01", "Edge-Node", TopologyNode.NodeType.SERVER, 100.0, 200.0, "MUMBAI", 8, 32.0);
+        assertTrue("Unit 5: TopologyNode contains click at center", node.contains(100.0, 200.0, 40.0));
+        assertTrue("Unit 5: TopologyNode does not contain distant click", !node.contains(300.0, 400.0, 40.0));
+
+        node.setCurrentLoadPercent(150.0); // Should clamp to 100.0
+        assertEquals("Unit 5: Node load clamped to 100%", 100.0, node.getCurrentLoadPercent(), 0.001);
+
+        node.setCurrentLoadPercent(-20.0); // Should clamp to 0.0
+        assertEquals("Unit 5: Node load clamped to 0%", 0.0, node.getCurrentLoadPercent(), 0.001);
     }
 }

@@ -50,8 +50,22 @@ A high-performance discrete-event network simulator and multi-threaded load bala
    - Load server clusters and request streams from `config.json` without requiring external Maven/Gradle libraries.
    - Supports comments (`//` and `/* */`) for human readability.
 
-9. **Automated Unit Test Suite (`UnitTests.java`)**
-   - **31 automated test assertions** validating math, queue monotonic timelines, CPU scheduling, RAM overload, timeouts, retries, and routing.
+9. **Unit 4: JDBC Architecture & SQLite Database Connectivity (`submission.db`)**
+   - SQLite relational database integration via JDBC architecture (`DatabaseManager`).
+   - SQL Operations: `INSERT`, `SELECT`, `UPDATE`, `DELETE` via `ServerDAO` and `ServerDAOImpl`.
+   - `PreparedStatement` and `ResultSet` mapping for secure, high-performance database access.
+   - **Transaction Management**: `setAutoCommit(false)`, `commit()`, and atomic `rollback()` on failure via `BenchmarkRunDAO`.
+   - Data Access Object (DAO) architectural pattern separating persistence from simulation logic.
+
+10. **Unit 5: Scientific JavaFX Desktop Studio (`submission.gui`)**
+    - High-precision dark theme ("Obsidian Lab") inspired by **GNS3**, **Barracuda Load Balancer 640**, and **Grafana Observability**.
+    - **GNS3 Topology Studio (`TopologyCanvasView`)**: Interactive draggable nodes, CAD grid canvas, live link delays, animated data packets, and CPU utilization bars.
+    - **Barracuda Fleet Manager (`BarracudaFleetView`)**: Physical appliance HUD (Fan RPM, CPU Temp, Ethernet port LEDs), server table, and SQLite CRUD form with input validation and `Alert` dialogs.
+    - **Grafana Observability Dashboard (`GrafanaDashboardView`)**: High-density KPI metric cards, JavaFX `LineChart` for throughput time series, and `BarChart` for latency percentiles and CPU distribution.
+    - **Benchmark Arena (`BenchmarkArenaView`)**: Background worker threads (`Task`), live progress bar, and SQLite transactional log inspection.
+
+11. **Automated Unit Test Suite (`UnitTests.java`)**
+    - **43 automated test assertions** validating physics, math, monotonic timelines, CPU scheduling, RAM overload, timeouts, retries, JDBC CRUD, transaction commit/rollback, and GUI topology nodes.
 
 ---
 
@@ -137,57 +151,57 @@ Every script in `submission/examples/` is fully standalone with its own `main()`
 
 ## How to Compile & Run
 
-### 1. Compile Everything (Outputs .class files cleanly to `bin/`)
-Using `-d bin` places all compiled `.class` binaries into a separate `bin/` directory, keeping your source code folders 100% clean:
+### 1. Launch the Scientific Desktop Studio (GNS3 Topology & Barracuda Appliance GUI)
+Launch the full interactive JavaFX Desktop Studio with a single command:
 ```bash
-javac -d bin submission/*.java submission/examples/*.java
+./run_gui.sh
+```
+Or manually run:
+```bash
+javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics -cp "bin:lib/*:lib/javafx/*" submission/*.java submission/db/*.java submission/gui/*.java submission/examples/*.java
+java --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.gui.JplbApplication
 ```
 
-### 2. Run the Examples
+### 2. Verify Unit 4: JDBC, SQLite CRUD & Transaction Management
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.DatabaseIntegrationExample
+```
+
+### 3. Run Automated Unit Tests (43/43 Tests Passing)
+```bash
+java --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.UnitTests
+```
+
+### 4. Run Core Simulation Examples
 ```bash
 # 1. Basic cluster setup
-java -cp bin submission.examples.BasicClusterExample
+java -cp "bin:lib/*" submission.examples.BasicClusterExample
 
 # 2. AWS multi-region EC2 fleet
-java -cp bin submission.examples.AwsMultiRegionExample
+java -cp "bin:lib/*" submission.examples.AwsMultiRegionExample
 
 # 3. Timeouts & client retries
-java -cp bin submission.examples.ReliabilityAndTimeoutExample
+java -cp "bin:lib/*" submission.examples.ReliabilityAndTimeoutExample
 
 # 4. Capacity planning & automated load testing
-java -cp bin submission.examples.CapacityPlanningExample
+java -cp "bin:lib/*" submission.examples.CapacityPlanningExample
 
 # 5. ParalleX multi-threaded async engine
-java -cp bin submission.examples.ParalleXAsyncExample
+java -cp "bin:lib/*" submission.examples.ParalleXAsyncExample
 
 # 6. Custom load balancing algorithm (P2C)
-java -cp bin submission.examples.CustomAlgorithmExample
+java -cp "bin:lib/*" submission.examples.CustomAlgorithmExample
 
 # 7. SOTA research & algorithm experimentation (P2C-EWMA, HPX, PLGO)
-java -cp bin submission.examples.SotaAlgorithmsExperiment
+java -cp "bin:lib/*" submission.examples.SotaAlgorithmsExperiment
 ```
 
-### 3. Run the Amazon Hyperscale 1M req/s Benchmark
+### 5. Run the Amazon Hyperscale 1M req/s Benchmark
 ```bash
-java -Xmx4g -cp bin submission.Main --aws 100000
+java -Xmx4g -cp "bin:lib/*" submission.Main --aws 100000
 ```
 
-### 4. Run the Saturated Buffer & Drop Stress Test
+### 6. Run the 6-Algorithm Comparative Benchmark & Final Verdict
 ```bash
-java -Xmx4g -cp bin submission.Main --stress 10000
-```
-
-### 5. Run the 6-Algorithm Comparative Benchmark & Final Verdict
-Runs an identical workload across all 6 load balancing algorithms, prints a side-by-side comparison matrix, and outputs the **Final Benchmark Verdict & Best Overall Result** scorecard:
-```bash
-# Run with default workload (200 requests)
-java -cp bin submission.Main --benchmark
-
-# Or run with custom workload size (e.g. 500 or 1,000 requests)
-java -cp bin submission.Main --benchmark 500
-```
-
-### 6. Run Automated Unit Tests (31/31 Tests)
-```bash
-java -cp bin submission.UnitTests
+java -cp "bin:lib/*" submission.Main --benchmark
 ```
