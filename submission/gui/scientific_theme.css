@@ -343,6 +343,41 @@
     -fx-font-size: 10px;
 }
 
+/* Crisp scientific line symbols & strokes */
+.chart-line-symbol {
+    -fx-background-radius: 3px;
+    -fx-padding: 3px;
+}
+
+.default-color0.chart-series-line { -fx-stroke: #0284c7; -fx-stroke-width: 2px; }
+.default-color0.chart-line-symbol { -fx-background-color: #0284c7, #ffffff; }
+.default-color0.chart-legend-item-symbol { -fx-background-color: #0284c7, #ffffff; }
+
+.default-color1.chart-series-line { -fx-stroke: #f59e0b; -fx-stroke-width: 2px; }
+.default-color1.chart-line-symbol { -fx-background-color: #f59e0b, #ffffff; }
+.default-color1.chart-legend-item-symbol { -fx-background-color: #f59e0b, #ffffff; }
+
+.default-color2.chart-series-line { -fx-stroke: #ef4444; -fx-stroke-width: 2px; }
+.default-color2.chart-line-symbol { -fx-background-color: #ef4444, #ffffff; }
+.default-color2.chart-legend-item-symbol { -fx-background-color: #ef4444, #ffffff; }
+
+.default-color3.chart-series-line { -fx-stroke: #10b981; -fx-stroke-width: 2px; }
+.default-color3.chart-line-symbol { -fx-background-color: #10b981, #ffffff; }
+.default-color3.chart-legend-item-symbol { -fx-background-color: #10b981, #ffffff; }
+
+/* Specialized Scientific Bar Chart Palettes */
+.sla-chart .data0.chart-bar { -fx-bar-fill: #0284c7; }
+.sla-chart .data1.chart-bar { -fx-bar-fill: #f59e0b; }
+.sla-chart .data2.chart-bar { -fx-bar-fill: #ef4444; }
+.sla-chart .data3.chart-bar { -fx-bar-fill: #991b1b; }
+
+.workload-chart .chart-bar {
+    -fx-bar-fill: #005a9c;
+}
+
+.history-chart .default-color0.chart-bar { -fx-bar-fill: #0284c7; }
+.history-chart .default-color1.chart-bar { -fx-bar-fill: #ef4444; }
+
 /* Scientific Terminal Console Dock */
 .terminal-area {
     -fx-control-inner-background: #ffffff;

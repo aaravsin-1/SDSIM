@@ -43,17 +43,25 @@ public class GrafanaDashboardView extends ScrollPane {
     private final Label valCompleted = new Label("0");
     private final Label valCpu = new Label("0.0%");
 
+    private double lastLiveElapsedSeconds = -1.0;
+
     // Chart 1: Request Latency Profile Across Execution (Specific to Selected Run)
+    private final NumberAxis xAxisSample = new NumberAxis();
+    private final NumberAxis yAxisLat = new NumberAxis();
     private final LineChart<Number, Number> latencyProfileChart;
     private final XYChart.Series<Number, Number> seriesLatency = new XYChart.Series<>();
     private final XYChart.Series<Number, Number> seriesP50Baseline = new XYChart.Series<>();
     private final XYChart.Series<Number, Number> seriesP99Threshold = new XYChart.Series<>();
 
     // Chart 2: Tail Latency SLA Distribution (Specific to Selected Run)
+    private final CategoryAxis xAxisSla = new CategoryAxis();
+    private final NumberAxis yAxisSla = new NumberAxis();
     private final BarChart<String, Number> latencySlaChart;
     private final XYChart.Series<String, Number> seriesSla = new XYChart.Series<>();
 
     // Chart 3: Backend Server Workload Allocation (Specific to Selected Run)
+    private final CategoryAxis xAxisServers = new CategoryAxis();
+    private final NumberAxis yAxisWorkload = new NumberAxis();
     private final BarChart<String, Number> serverWorkloadChart;
     private final XYChart.Series<String, Number> seriesServerWorkload = new XYChart.Series<>();
 
@@ -61,6 +69,8 @@ public class GrafanaDashboardView extends ScrollPane {
     private final TableView<RequestLogEntity> logsTable = new TableView<>();
 
     // Chart 4: Historical Algorithm Comparison Across Runs (All Stored Runs)
+    private final CategoryAxis xAxisHist = new CategoryAxis();
+    private final NumberAxis yAxisHist = new NumberAxis();
     private final BarChart<String, Number> historyBarChart;
     private final XYChart.Series<String, Number> seriesHistoryP50 = new XYChart.Series<>();
     private final XYChart.Series<String, Number> seriesHistoryP99 = new XYChart.Series<>();
@@ -124,6 +134,13 @@ public class GrafanaDashboardView extends ScrollPane {
                 btnLiveStreamToggle.setStyle("-fx-background-color: #059669; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 3 8 3 8;");
                 lblActiveRunHeader.setText("● LIVE TELEMETRY STREAM: LISTENING FOR REAL-TIME PACKET STREAM...");
                 lblActiveRunHeader.setStyle("-fx-background-color: #ecfdf5; -fx-border-color: #059669; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #065f46;");
+                seriesLatency.getData().clear();
+                seriesP50Baseline.getData().clear();
+                seriesP99Threshold.getData().clear();
+                seriesSla.getData().clear();
+                seriesServerWorkload.getData().clear();
+                liveTickSequence = 0;
+                lastLiveElapsedSeconds = -1.0;
             } else {
                 btnLiveStreamToggle.setStyle("-fx-font-size: 11px; -fx-padding: 3 8 3 8;");
                 displayRun(cbRunSelector.getValue());
@@ -161,20 +178,20 @@ public class GrafanaDashboardView extends ScrollPane {
         }
 
         // 3. Chart 1: Request Latency Profile Across Execution (Selected Run)
-        NumberAxis xAxisSample = new NumberAxis();
-        xAxisSample.setLabel("Sampled Request Execution Sequence Number (Progress Across Run #)");
+        xAxisSample.setLabel("Sample Sequence (#)");
         xAxisSample.setAutoRanging(true);
+        xAxisSample.setForceZeroInRange(false);
 
-        NumberAxis yAxisLat = new NumberAxis();
-        yAxisLat.setLabel("Response Latency (Milliseconds)");
+        yAxisLat.setLabel("Latency (ms)");
         yAxisLat.setAutoRanging(true);
 
         latencyProfileChart = new LineChart<>(xAxisSample, yAxisLat);
+        latencyProfileChart.getStyleClass().add("latency-profile-chart");
         latencyProfileChart.setTitle("Request Response Latency Profile - Selected Run (Latency in Milliseconds)");
         latencyProfileChart.setPrefHeight(260);
         latencyProfileChart.setAnimated(false);
 
-        seriesLatency.setName("Sampled Request Latency (ms)");
+        seriesLatency.setName("Sampled Latency (ms)");
         seriesP50Baseline.setName("P50 Median Baseline (ms)");
         seriesP99Threshold.setName("P99 Tail SLA Ceiling (ms)");
         latencyProfileChart.getData().addAll(seriesLatency, seriesP50Baseline, seriesP99Threshold);
@@ -183,32 +200,34 @@ public class GrafanaDashboardView extends ScrollPane {
         HBox chartsRow = new HBox(12);
 
         // Chart A: Latency SLA Breakdown for Selected Run
-        CategoryAxis xAxisSla = new CategoryAxis();
-        xAxisSla.setLabel("Latency SLA Percentile Metric (Selected Run)");
-        NumberAxis yAxisSla = new NumberAxis();
-        yAxisSla.setLabel("Response Latency (Milliseconds)");
+        xAxisSla.setLabel("Percentile Metric");
+        yAxisSla.setLabel("Latency (ms)");
         yAxisSla.setAutoRanging(true);
 
         latencySlaChart = new BarChart<>(xAxisSla, yAxisSla);
+        latencySlaChart.getStyleClass().add("sla-chart");
         latencySlaChart.setTitle("Tail Latency SLA Breakdown - Selected Run");
         latencySlaChart.setPrefHeight(260);
         latencySlaChart.setAnimated(false);
+        latencySlaChart.setCategoryGap(35.0);
+        latencySlaChart.setBarGap(8.0);
         HBox.setHgrow(latencySlaChart, Priority.ALWAYS);
 
         seriesSla.setName("Measured Latency (ms)");
         latencySlaChart.getData().add(seriesSla);
 
         // Chart B: Server Workload Allocation for Selected Run
-        CategoryAxis xAxisServers = new CategoryAxis();
-        xAxisServers.setLabel("Backend Cluster Server Nodes");
-        NumberAxis yAxisWorkload = new NumberAxis();
-        yAxisWorkload.setLabel("Sampled Requests Handled (#)");
+        xAxisServers.setLabel("Server Node");
+        yAxisWorkload.setLabel("Requests Handled (#)");
         yAxisWorkload.setAutoRanging(true);
 
         serverWorkloadChart = new BarChart<>(xAxisServers, yAxisWorkload);
+        serverWorkloadChart.getStyleClass().add("workload-chart");
         serverWorkloadChart.setTitle("Backend Server Workload Allocation - Selected Run");
         serverWorkloadChart.setPrefHeight(260);
         serverWorkloadChart.setAnimated(false);
+        serverWorkloadChart.setCategoryGap(20.0);
+        serverWorkloadChart.setBarGap(4.0);
         HBox.setHgrow(serverWorkloadChart, Priority.ALWAYS);
 
         seriesServerWorkload.setName("Sampled Requests Handled");
@@ -230,15 +249,16 @@ public class GrafanaDashboardView extends ScrollPane {
         Tab tabLogs = new Tab("Sampled Request Telemetry Logs (Selected Run)", logsTable);
 
         // Tab 3: Historical Runs Comparison Chart
-        CategoryAxis xAxisHist = new CategoryAxis();
-        xAxisHist.setLabel("Routing Algorithm (SQLite History)");
-        NumberAxis yAxisHist = new NumberAxis();
-        yAxisHist.setLabel("Latency (Milliseconds)");
+        xAxisHist.setLabel("Routing Algorithm");
+        yAxisHist.setLabel("Latency (ms)");
         yAxisHist.setAutoRanging(true);
 
         historyBarChart = new BarChart<>(xAxisHist, yAxisHist);
+        historyBarChart.getStyleClass().add("history-chart");
         historyBarChart.setTitle("Comparative Tail Latency Across All SQLite Runs");
         historyBarChart.setAnimated(false);
+        historyBarChart.setCategoryGap(25.0);
+        historyBarChart.setBarGap(6.0);
         seriesHistoryP50.setName("P50 Median (ms)");
         seriesHistoryP99.setName("P99 Tail SLA (ms)");
         historyBarChart.getData().addAll(seriesHistoryP50, seriesHistoryP99);
@@ -305,6 +325,19 @@ public class GrafanaDashboardView extends ScrollPane {
         return full.replace("Algorithm", "").trim();
     }
 
+    private XYChart.Data<String, Number> createStyledBarData(String category, double value, String colorHex) {
+        XYChart.Data<String, Number> data = new XYChart.Data<>(category, value);
+        data.nodeProperty().addListener((obs, oldNode, newNode) -> {
+            if (newNode != null) {
+                newNode.setStyle("-fx-bar-fill: " + colorHex + ";");
+            }
+        });
+        if (data.getNode() != null) {
+            data.getNode().setStyle("-fx-bar-fill: " + colorHex + ";");
+        }
+        return data;
+    }
+
     public void updateFromStats(SimulationStats stats) {
         valThroughput.setText(String.format("%,.1f req/s", stats.throughputReqPerSec));
         valP50.setText(String.format("%.2f ms", stats.p50Latency * 1000.0));
@@ -324,6 +357,10 @@ public class GrafanaDashboardView extends ScrollPane {
     public void displayRun(BenchmarkRunEntity run) {
         if (run == null) return;
 
+        isLiveStreamActive = false;
+        btnLiveStreamToggle.setSelected(false);
+        btnLiveStreamToggle.setStyle("-fx-font-size: 11px; -fx-padding: 3 8 3 8;");
+
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         lblActiveRunHeader.setText(String.format(
                 "ACTIVE RUN TELEMETRY: [%s] %s | Total: %,d reqs | Completed: %,d (%.1f%%) | Drops: %,d | Throughput: %,.1f req/s | Time: %s",
@@ -331,6 +368,7 @@ public class GrafanaDashboardView extends ScrollPane {
                 run.getCompletedRequests(), (run.getCompletedRequests() * 100.0 / Math.max(1, run.getTotalRequests())),
                 run.getDroppedRequests(), run.getThroughputRps(), sdf.format(new Date(run.getTimestamp()))
         ));
+        lblActiveRunHeader.setStyle("-fx-background-color: #ffffff; -fx-border-color: #005a9c; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #005a9c;");
 
         valThroughput.setText(String.format("%,.1f req/s", run.getThroughputRps()));
         valP50.setText(String.format("%.2f ms", run.getP50LatencyMs()));
@@ -342,6 +380,28 @@ public class GrafanaDashboardView extends ScrollPane {
         latencyProfileChart.setTitle(String.format("Request Response Latency Profile - [%s] %s (%,d reqs, %,.1f req/s)",
                 run.getId(), cleanAlgoLabel(run.getAlgorithmName()), run.getTotalRequests(), run.getThroughputRps()));
 
+        xAxisSample.setAutoRanging(true);
+        xAxisSample.setForceZeroInRange(false);
+        xAxisSample.setLabel("Sample Sequence (#)");
+        yAxisLat.setAutoRanging(true);
+        yAxisLat.setLabel("Latency (ms)");
+
+        seriesLatency.setName("Sampled Latency (ms)");
+        seriesP50Baseline.setName("P50 Median Baseline (ms)");
+        seriesP99Threshold.setName("P99 Tail SLA Ceiling (ms)");
+
+        xAxisSla.setLabel("Percentile Metric");
+        yAxisSla.setAutoRanging(true);
+        yAxisSla.setLabel("Latency (ms)");
+        latencySlaChart.setTitle("Tail Latency SLA Breakdown - Selected Run");
+        seriesSla.setName("Measured Latency (ms)");
+
+        xAxisServers.setLabel("Server Node");
+        yAxisWorkload.setAutoRanging(true);
+        yAxisWorkload.setLabel("Requests Handled (#)");
+        serverWorkloadChart.setTitle("Backend Server Workload Allocation - Selected Run");
+        seriesServerWorkload.setName("Sampled Requests Handled");
+
         try {
             List<RequestLogEntity> logs = runDao.findLogsByRunId(run.getId());
             seriesLatency.getData().clear();
@@ -350,10 +410,10 @@ public class GrafanaDashboardView extends ScrollPane {
             seriesServerWorkload.getData().clear();
             seriesSla.getData().clear();
 
-            // Populate Tail Latency SLA breakdown for THIS run
-            seriesSla.getData().add(new XYChart.Data<>("P50 Median (ms)", run.getP50LatencyMs()));
-            seriesSla.getData().add(new XYChart.Data<>("P90 Percentile (ms)", run.getP90LatencyMs()));
-            seriesSla.getData().add(new XYChart.Data<>("P99 Tail SLA (ms)", run.getP99LatencyMs()));
+            // Populate Tail Latency SLA breakdown for THIS run with distinct semantic colors
+            seriesSla.getData().add(createStyledBarData("P50 Median (ms)", run.getP50LatencyMs(), "#0284c7"));
+            seriesSla.getData().add(createStyledBarData("P90 Tail (ms)", run.getP90LatencyMs(), "#f59e0b"));
+            seriesSla.getData().add(createStyledBarData("P99 Worst (ms)", run.getP99LatencyMs(), "#ef4444"));
 
             double maxObservedLat = run.getP99LatencyMs();
 
@@ -379,7 +439,7 @@ public class GrafanaDashboardView extends ScrollPane {
 
                 // Populate Server Workload Allocation for THIS run
                 for (Map.Entry<String, Integer> entry : serverCounts.entrySet()) {
-                    seriesServerWorkload.getData().add(new XYChart.Data<>(entry.getKey(), entry.getValue()));
+                    seriesServerWorkload.getData().add(createStyledBarData(entry.getKey(), entry.getValue(), "#005a9c"));
                 }
             } else {
                 logsTable.getItems().clear();
@@ -394,7 +454,7 @@ public class GrafanaDashboardView extends ScrollPane {
                 seriesP99Threshold.getData().add(new XYChart.Data<>(20, run.getP99LatencyMs()));
             }
 
-            seriesSla.getData().add(new XYChart.Data<>("Max Peak (ms)", maxObservedLat));
+            seriesSla.getData().add(createStyledBarData("Max Peak (ms)", maxObservedLat, "#991b1b"));
 
         } catch (SQLException ex) {
             System.err.println("Error loading logs for run " + run.getId() + ": " + ex.getMessage());
@@ -453,8 +513,8 @@ public class GrafanaDashboardView extends ScrollPane {
                 String label = cleanAlgoLabel(entry.getKey());
                 double avgP50 = entry.getValue().stream().mapToDouble(BenchmarkRunEntity::getP50LatencyMs).average().orElse(0.0);
                 double avgP99 = entry.getValue().stream().mapToDouble(BenchmarkRunEntity::getP99LatencyMs).average().orElse(0.0);
-                seriesHistoryP50.getData().add(new XYChart.Data<>(label, avgP50));
-                seriesHistoryP99.getData().add(new XYChart.Data<>(label, avgP99));
+                seriesHistoryP50.getData().add(createStyledBarData(label, avgP50, "#0284c7"));
+                seriesHistoryP99.getData().add(createStyledBarData(label, avgP99, "#ef4444"));
             }
 
         } catch (SQLException ex) {
@@ -572,6 +632,16 @@ public class GrafanaDashboardView extends ScrollPane {
         liveFleetTable.getItems().setAll(snapshot.serverHealths);
 
         if (isLiveStreamActive || btnLiveStreamToggle.isSelected()) {
+            if (snapshot.elapsedSeconds < lastLiveElapsedSeconds) {
+                liveTickSequence = 0;
+                seriesLatency.getData().clear();
+                seriesP50Baseline.getData().clear();
+                seriesP99Threshold.getData().clear();
+                seriesSla.getData().clear();
+                seriesServerWorkload.getData().clear();
+            }
+            lastLiveElapsedSeconds = snapshot.elapsedSeconds;
+
             lblActiveRunHeader.setText(String.format(
                     "● LIVE TELEMETRY STREAM: [%s] | Ingress: %,.0f req/s | Egress: %,.0f req/s | Latency: %.2f ms (P99: %.2f ms) | Drops: %,d (%.1f%%) | Active Nodes: %d / %d",
                     cleanAlgoLabel(snapshot.algorithmName), snapshot.ingressRps, snapshot.throughputRps,
@@ -587,38 +657,89 @@ public class GrafanaDashboardView extends ScrollPane {
             valCompleted.setText(String.format("%,d / %,d", snapshot.totalCompleted, snapshot.totalDropped));
             valCpu.setText(String.format("%.1f%%", snapshot.avgCpuPercent));
 
-            latencyProfileChart.setTitle(String.format("Real-Time Latency Stream - %s (P50 & P99 in Milliseconds)", cleanAlgoLabel(snapshot.algorithmName)));
+            latencyProfileChart.setTitle(String.format("Real-Time Latency Stream - %s (P50, P90, P99 in Milliseconds)", cleanAlgoLabel(snapshot.algorithmName)));
+            seriesLatency.setName("P50 Median (ms)");
+            seriesP50Baseline.setName("P90 Tail (ms)");
+            seriesP99Threshold.setName("P99 Worst (ms)");
+
             liveTickSequence++;
             seriesLatency.getData().add(new XYChart.Data<>(liveTickSequence, snapshot.p50LatencyMs));
+            seriesP50Baseline.getData().add(new XYChart.Data<>(liveTickSequence, snapshot.p90LatencyMs));
             seriesP99Threshold.getData().add(new XYChart.Data<>(liveTickSequence, snapshot.p99LatencyMs));
-            seriesP50Baseline.getData().add(new XYChart.Data<>(liveTickSequence, snapshot.p50LatencyMs));
 
             while (seriesLatency.getData().size() > 50) seriesLatency.getData().remove(0);
-            while (seriesP99Threshold.getData().size() > 50) seriesP99Threshold.getData().remove(0);
             while (seriesP50Baseline.getData().size() > 50) seriesP50Baseline.getData().remove(0);
+            while (seriesP99Threshold.getData().size() > 50) seriesP99Threshold.getData().remove(0);
 
+            // Configure rolling window bounds so points stretch across 100% of chart width
+            xAxisSample.setAutoRanging(false);
+            xAxisSample.setForceZeroInRange(false);
+            xAxisSample.setLabel("Live Stream Sequence (Window: 50 Ticks)");
+            yAxisLat.setLabel("Latency (ms)");
+            yAxisLat.setAutoRanging(true);
+
+            int windowSize = 50;
+            int lower = Math.max(1, liveTickSequence - windowSize + 1);
+            int upper = Math.max(windowSize, liveTickSequence);
+            xAxisSample.setLowerBound(lower);
+            xAxisSample.setUpperBound(upper);
+            xAxisSample.setTickUnit(Math.max(5, (upper - lower) / 10));
+
+            // SLA breakdown chart in live mode
+            latencySlaChart.setTitle(String.format("Live Tail Latency SLA - %s", cleanAlgoLabel(snapshot.algorithmName)));
+            xAxisSla.setLabel("Percentile Metric");
+            yAxisSla.setLabel("Latency (ms)");
+            yAxisSla.setAutoRanging(true);
+            seriesSla.setName("Live Latency (ms)");
             seriesSla.getData().clear();
-            seriesSla.getData().add(new XYChart.Data<>("P50 Median", snapshot.p50LatencyMs));
-            seriesSla.getData().add(new XYChart.Data<>("P90 Tail", snapshot.p90LatencyMs));
-            seriesSla.getData().add(new XYChart.Data<>("P99 Worst", snapshot.p99LatencyMs));
+            seriesSla.getData().add(createStyledBarData("P50 Median", snapshot.p50LatencyMs, "#0284c7"));
+            seriesSla.getData().add(createStyledBarData("P90 Tail", snapshot.p90LatencyMs, "#f59e0b"));
+            seriesSla.getData().add(createStyledBarData("P99 Worst", snapshot.p99LatencyMs, "#ef4444"));
+
+            // Server Core Utilization chart in live mode
+            serverWorkloadChart.setTitle("Backend Server Real-Time Core Utilization (%)");
+            xAxisServers.setLabel("Server Node");
+            yAxisWorkload.setAutoRanging(false);
+            yAxisWorkload.setLowerBound(0.0);
+            yAxisWorkload.setUpperBound(100.0);
+            yAxisWorkload.setTickUnit(20.0);
+            yAxisWorkload.setLabel("Core Load (%)");
+            seriesServerWorkload.setName("Real-Time CPU Load (%)");
 
             seriesServerWorkload.getData().clear();
             for (LiveTelemetrySnapshot.ServerHealth sh : snapshot.serverHealths) {
-                seriesServerWorkload.getData().add(new XYChart.Data<>(sh.name, sh.cpuUtilizationPercent));
+                String barColor;
+                if (sh.cpuUtilizationPercent >= 85.0) {
+                    barColor = "#ef4444";
+                } else if (sh.cpuUtilizationPercent >= 60.0) {
+                    barColor = "#f59e0b";
+                } else {
+                    barColor = "#0284c7";
+                }
+                seriesServerWorkload.getData().add(createStyledBarData(sh.name, sh.cpuUtilizationPercent, barColor));
             }
-            serverWorkloadChart.setTitle("Backend Server Real-Time Core Utilization (%)");
         }
     }
 
     public void activateLiveStreamMode() {
-        btnLiveStreamToggle.setSelected(true);
-        isLiveStreamActive = true;
-        btnLiveStreamToggle.setStyle("-fx-background-color: #059669; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 3 8 3 8;");
-        lblActiveRunHeader.setText("● LIVE TELEMETRY STREAM: CONNECTED TO LIVE PACKET STREAM");
-        lblActiveRunHeader.setStyle("-fx-background-color: #ecfdf5; -fx-border-color: #059669; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #065f46;");
+        if (!isLiveStreamActive) {
+            btnLiveStreamToggle.setSelected(true);
+            isLiveStreamActive = true;
+            btnLiveStreamToggle.setStyle("-fx-background-color: #059669; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 3 8 3 8;");
+            lblActiveRunHeader.setText("● LIVE TELEMETRY STREAM: CONNECTED TO LIVE PACKET STREAM");
+            lblActiveRunHeader.setStyle("-fx-background-color: #ecfdf5; -fx-border-color: #059669; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #065f46;");
+            seriesLatency.getData().clear();
+            seriesP50Baseline.getData().clear();
+            seriesP99Threshold.getData().clear();
+            seriesSla.getData().clear();
+            seriesServerWorkload.getData().clear();
+            liveTickSequence = 0;
+            lastLiveElapsedSeconds = -1.0;
+        }
     }
 
     public void onLiveStopped() {
+        lastLiveElapsedSeconds = -1.0;
         if (isLiveStreamActive) {
             lblActiveRunHeader.setText("LIVE STREAM PAUSED / STOPPED - Telemetry frozen at final timestamp.");
             lblActiveRunHeader.setStyle("-fx-background-color: #fffbeb; -fx-border-color: #d97706; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #92400e;");
