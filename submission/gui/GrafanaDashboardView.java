@@ -29,6 +29,10 @@ public class GrafanaDashboardView extends ScrollPane {
 
     // Run Selector & Status Banner
     private final ComboBox<BenchmarkRunEntity> cbRunSelector = new ComboBox<>();
+    private final ToggleButton btnLiveStreamToggle = new ToggleButton("● Live Stream View");
+    private boolean isLiveStreamActive = false;
+    private int liveTickSequence = 0;
+    private final TableView<LiveTelemetrySnapshot.ServerHealth> liveFleetTable = new TableView<>();
     private final Label lblActiveRunHeader = new Label("SELECT A BENCHMARK RUN TO VIEW PERFORMANCE TELEMETRY");
 
     // KPI Card Value Labels
@@ -113,13 +117,26 @@ public class GrafanaDashboardView extends ScrollPane {
             }
         });
 
+        btnLiveStreamToggle.setStyle("-fx-font-size: 11px; -fx-padding: 3 8 3 8;");
+        btnLiveStreamToggle.setOnAction(e -> {
+            isLiveStreamActive = btnLiveStreamToggle.isSelected();
+            if (isLiveStreamActive) {
+                btnLiveStreamToggle.setStyle("-fx-background-color: #059669; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 3 8 3 8;");
+                lblActiveRunHeader.setText("● LIVE TELEMETRY STREAM: LISTENING FOR REAL-TIME PACKET STREAM...");
+                lblActiveRunHeader.setStyle("-fx-background-color: #ecfdf5; -fx-border-color: #059669; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #065f46;");
+            } else {
+                btnLiveStreamToggle.setStyle("-fx-font-size: 11px; -fx-padding: 3 8 3 8;");
+                displayRun(cbRunSelector.getValue());
+            }
+        });
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Button btnRefresh = new Button("Reload from SQLite Runs");
         btnRefresh.setOnAction(e -> loadTelemetryFromDatabase());
 
-        header.getChildren().addAll(title, new Separator(), lblSelectRun, cbRunSelector, spacer, btnRefresh);
+        header.getChildren().addAll(title, new Separator(), lblSelectRun, cbRunSelector, btnLiveStreamToggle, spacer, btnRefresh);
 
         // Sub-Banner showing active run details
         lblActiveRunHeader.setStyle("-fx-background-color: #ffffff; -fx-border-color: #005a9c; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #005a9c;");
@@ -199,16 +216,20 @@ public class GrafanaDashboardView extends ScrollPane {
 
         chartsRow.getChildren().addAll(latencySlaChart, serverWorkloadChart);
 
-        // 5. Bottom Section: Tabs for Request Logs Table and Historical Comparison
+        // 5. Bottom Section: Tabs for Live Diagnostics, Request Logs, and Historical Comparison
         TabPane bottomTabs = new TabPane();
         bottomTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         bottomTabs.setPrefHeight(260);
 
-        // Tab 1: Table of Sampled Request Logs
+        // Tab 1: Live Server Fleet Health Diagnostics
+        setupLiveFleetTable();
+        Tab tabLiveFleet = new Tab("Live Server Health Diagnostics (Streaming)", liveFleetTable);
+
+        // Tab 2: Table of Sampled Request Logs
         setupLogsTable();
         Tab tabLogs = new Tab("Sampled Request Telemetry Logs (Selected Run)", logsTable);
 
-        // Tab 2: Historical Runs Comparison Chart
+        // Tab 3: Historical Runs Comparison Chart
         CategoryAxis xAxisHist = new CategoryAxis();
         xAxisHist.setLabel("Routing Algorithm (SQLite History)");
         NumberAxis yAxisHist = new NumberAxis();
@@ -224,7 +245,7 @@ public class GrafanaDashboardView extends ScrollPane {
 
         Tab tabHistory = new Tab("Comparative Benchmark Across Historical Runs (SQLite)", historyBarChart);
 
-        bottomTabs.getTabs().addAll(tabLogs, tabHistory);
+        bottomTabs.getTabs().addAll(tabLiveFleet, tabLogs, tabHistory);
 
         content.getChildren().addAll(header, lblActiveRunHeader, kpiGrid, latencyProfileChart, chartsRow, bottomTabs);
         setContent(content);
@@ -438,6 +459,169 @@ public class GrafanaDashboardView extends ScrollPane {
 
         } catch (SQLException ex) {
             System.err.println("Error loading telemetry from database: " + ex.getMessage());
+        }
+    }
+
+    private void setupLiveFleetTable() {
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colServer = new TableColumn<>("Server Name");
+        colServer.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getName()));
+        colServer.setPrefWidth(140);
+
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colRegion = new TableColumn<>("Region");
+        colRegion.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getRegion()));
+        colRegion.setPrefWidth(95);
+
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colHardware = new TableColumn<>("Cores / RAM");
+        colHardware.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getCpuCores() + "c / " + String.format("%.0fG", c.getValue().getRamGb())));
+        colHardware.setPrefWidth(95);
+
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colCpu = new TableColumn<>("Live Core Load");
+        colCpu.setPrefWidth(135);
+        colCpu.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getId()));
+        colCpu.setCellFactory(col -> new TableCell<>() {
+            private final ProgressBar bar = new ProgressBar(0.0);
+            private final Label lbl = new Label("0.0%");
+            private final HBox cellBox = new HBox(6, bar, lbl);
+            {
+                bar.setPrefWidth(65);
+                bar.setPrefHeight(12);
+                cellBox.setAlignment(Pos.CENTER_LEFT);
+                lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px;");
+            }
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || getIndex() < 0 || getIndex() >= getTableView().getItems().size()) {
+                    setGraphic(null);
+                } else {
+                    LiveTelemetrySnapshot.ServerHealth sh = getTableView().getItems().get(getIndex());
+                    double pct = sh.getCpuUtilizationPercent();
+                    bar.setProgress(Math.min(1.0, Math.max(0.0, pct / 100.0)));
+                    lbl.setText(String.format("%4.1f%%", pct));
+                    if (pct >= 85.0) {
+                        bar.setStyle("-fx-accent: #ef4444;");
+                        lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #ef4444; -fx-font-weight: bold;");
+                    } else if (pct >= 60.0) {
+                        bar.setStyle("-fx-accent: #f59e0b;");
+                        lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #d97706; -fx-font-weight: bold;");
+                    } else {
+                        bar.setStyle("-fx-accent: #22c55e;");
+                        lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #15803d; -fx-font-weight: bold;");
+                    }
+                    setGraphic(cellBox);
+                }
+            }
+        });
+
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colQueue = new TableColumn<>("Backlog Queue");
+        colQueue.setCellValueFactory(c -> new SimpleStringProperty(String.format("%,d / %,d", c.getValue().getCurrentQueueDepth(), c.getValue().getQueueLimit())));
+        colQueue.setPrefWidth(110);
+
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colRam = new TableColumn<>("RAM Consumed");
+        colRam.setCellValueFactory(c -> new SimpleStringProperty(String.format("%,.0f MB", c.getValue().getRamUsedMb())));
+        colRam.setPrefWidth(105);
+
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colThroughput = new TableColumn<>("Completed / Drops");
+        colThroughput.setCellValueFactory(c -> new SimpleStringProperty(String.format("%,d ok | %,d drop", c.getValue().getTotalCompleted(), c.getValue().getTotalDropped())));
+        colThroughput.setPrefWidth(130);
+
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colTemp = new TableColumn<>("Temp");
+        colTemp.setCellValueFactory(c -> new SimpleStringProperty(String.format("%.1f C", c.getValue().getTemperatureC())));
+        colTemp.setPrefWidth(75);
+
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colHealth = new TableColumn<>("Health Diagnostics");
+        colHealth.setPrefWidth(115);
+        colHealth.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getLiveHealth()));
+        colHealth.setCellFactory(col -> new TableCell<>() {
+            private final Label badge = new Label("HEALTHY");
+            {
+                setAlignment(Pos.CENTER);
+            }
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                } else {
+                    badge.setText(item);
+                    if ("HEALTHY".equalsIgnoreCase(item)) {
+                        badge.setStyle("-fx-background-color: #dcfce7; -fx-text-fill: #15803d; -fx-font-weight: bold; -fx-font-size: 10px; -fx-padding: 2 6 2 6; -fx-background-radius: 3; -fx-border-color: #86efac; -fx-border-width: 1;");
+                    } else if ("STRESSED".equalsIgnoreCase(item)) {
+                        badge.setStyle("-fx-background-color: #fef3c7; -fx-text-fill: #b45309; -fx-font-weight: bold; -fx-font-size: 10px; -fx-padding: 2 6 2 6; -fx-background-radius: 3; -fx-border-color: #fcd34d; -fx-border-width: 1;");
+                    } else if ("CRITICAL".equalsIgnoreCase(item)) {
+                        badge.setStyle("-fx-background-color: #fee2e2; -fx-text-fill: #b91c1c; -fx-font-weight: bold; -fx-font-size: 10px; -fx-padding: 2 6 2 6; -fx-background-radius: 3; -fx-border-color: #fca5a5; -fx-border-width: 1;");
+                    } else {
+                        badge.setStyle("-fx-background-color: #f1f5f9; -fx-text-fill: #64748b; -fx-font-weight: bold; -fx-font-size: 10px; -fx-padding: 2 6 2 6;");
+                    }
+                    setGraphic(badge);
+                }
+            }
+        });
+
+        liveFleetTable.getColumns().addAll(colServer, colRegion, colHardware, colCpu, colQueue, colRam, colThroughput, colTemp, colHealth);
+        liveFleetTable.setPlaceholder(new Label("No live simulation currently streaming. Start 'Play Live' on the Topology Canvas."));
+    }
+
+    /**
+     * Ingests real-time streaming telemetry and updates the live charts and health matrices.
+     */
+    public void updateLiveTelemetry(LiveTelemetrySnapshot snapshot) {
+        if (snapshot == null) return;
+
+        // Keep table items populated
+        liveFleetTable.getItems().setAll(snapshot.serverHealths);
+
+        if (isLiveStreamActive || btnLiveStreamToggle.isSelected()) {
+            lblActiveRunHeader.setText(String.format(
+                    "● LIVE TELEMETRY STREAM: [%s] | Ingress: %,.0f req/s | Egress: %,.0f req/s | Latency: %.2f ms (P99: %.2f ms) | Drops: %,d (%.1f%%) | Active Nodes: %d / %d",
+                    cleanAlgoLabel(snapshot.algorithmName), snapshot.ingressRps, snapshot.throughputRps,
+                    snapshot.p50LatencyMs, snapshot.p99LatencyMs, snapshot.totalDropped,
+                    snapshot.getDropRatePercent(), snapshot.activeServers, snapshot.totalServers
+            ));
+            lblActiveRunHeader.setStyle("-fx-background-color: #ecfdf5; -fx-border-color: #059669; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #065f46;");
+
+            valThroughput.setText(String.format("%,.1f req/s", snapshot.throughputRps));
+            valP50.setText(String.format("%.2f ms", snapshot.p50LatencyMs));
+            valP90.setText(String.format("%.2f ms", snapshot.p90LatencyMs));
+            valP99.setText(String.format("%.2f ms", snapshot.p99LatencyMs));
+            valCompleted.setText(String.format("%,d / %,d", snapshot.totalCompleted, snapshot.totalDropped));
+            valCpu.setText(String.format("%.1f%%", snapshot.avgCpuPercent));
+
+            latencyProfileChart.setTitle(String.format("Real-Time Latency Stream - %s (P50 & P99 in Milliseconds)", cleanAlgoLabel(snapshot.algorithmName)));
+            liveTickSequence++;
+            seriesLatency.getData().add(new XYChart.Data<>(liveTickSequence, snapshot.p50LatencyMs));
+            seriesP99Threshold.getData().add(new XYChart.Data<>(liveTickSequence, snapshot.p99LatencyMs));
+            seriesP50Baseline.getData().add(new XYChart.Data<>(liveTickSequence, snapshot.p50LatencyMs));
+
+            while (seriesLatency.getData().size() > 50) seriesLatency.getData().remove(0);
+            while (seriesP99Threshold.getData().size() > 50) seriesP99Threshold.getData().remove(0);
+            while (seriesP50Baseline.getData().size() > 50) seriesP50Baseline.getData().remove(0);
+
+            seriesSla.getData().clear();
+            seriesSla.getData().add(new XYChart.Data<>("P50 Median", snapshot.p50LatencyMs));
+            seriesSla.getData().add(new XYChart.Data<>("P90 Tail", snapshot.p90LatencyMs));
+            seriesSla.getData().add(new XYChart.Data<>("P99 Worst", snapshot.p99LatencyMs));
+
+            seriesServerWorkload.getData().clear();
+            for (LiveTelemetrySnapshot.ServerHealth sh : snapshot.serverHealths) {
+                seriesServerWorkload.getData().add(new XYChart.Data<>(sh.name, sh.cpuUtilizationPercent));
+            }
+            serverWorkloadChart.setTitle("Backend Server Real-Time Core Utilization (%)");
+        }
+    }
+
+    public void activateLiveStreamMode() {
+        btnLiveStreamToggle.setSelected(true);
+        isLiveStreamActive = true;
+        btnLiveStreamToggle.setStyle("-fx-background-color: #059669; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 3 8 3 8;");
+        lblActiveRunHeader.setText("● LIVE TELEMETRY STREAM: CONNECTED TO LIVE PACKET STREAM");
+        lblActiveRunHeader.setStyle("-fx-background-color: #ecfdf5; -fx-border-color: #059669; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #065f46;");
+    }
+
+    public void onLiveStopped() {
+        if (isLiveStreamActive) {
+            lblActiveRunHeader.setText("LIVE STREAM PAUSED / STOPPED - Telemetry frozen at final timestamp.");
+            lblActiveRunHeader.setStyle("-fx-background-color: #fffbeb; -fx-border-color: #d97706; -fx-border-width: 0 0 0 4; -fx-padding: 6 12 6 12; -fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #92400e;");
         }
     }
 }

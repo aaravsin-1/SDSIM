@@ -86,6 +86,16 @@ public class TopologyCanvasView extends BorderPane {
     private final Label lblHudMetrics = new Label("Ready to run discrete-event simulation.");
     private final Button btnViewTelemetry = new Button("View Full Telemetry Charts ->");
     private Consumer<Integer> tabNavigator;
+    private Consumer<LiveTelemetrySnapshot> onLiveTelemetry;
+    private Runnable onLiveStopped;
+
+    public void setOnLiveTelemetry(Consumer<LiveTelemetrySnapshot> callback) {
+        this.onLiveTelemetry = callback;
+    }
+
+    public void setOnLiveStopped(Runnable callback) {
+        this.onLiveStopped = callback;
+    }
 
     // Live Continuous Simulation Controls
     private final ToggleButton btnLivePlayPause = new ToggleButton("Play Live");
@@ -100,6 +110,11 @@ public class TopologyCanvasView extends BorderPane {
     private int liveTotalDispatched = 0;
     private int liveTotalCompleted = 0;
     private int liveTotalDropped = 0;
+    private long liveStartNano = 0;
+    private long lastSnapshotNano = 0;
+    private int windowDispatched = 0;
+    private int windowCompleted = 0;
+    private int windowDropped = 0;
     private final Random liveRng = new Random(42);
 
     // Node & Link Inspector Controls
@@ -386,6 +401,13 @@ public class TopologyCanvasView extends BorderPane {
 
         lblLiveMetrics.setStyle("-fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #005a9c;");
 
+        Button btnViewLiveGrafana = new Button("Live Telemetry Charts ->");
+        btnViewLiveGrafana.getStyleClass().add("button-primary");
+        btnViewLiveGrafana.setStyle("-fx-font-size: 11px; -fx-padding: 3 10 3 10; -fx-font-weight: bold;");
+        btnViewLiveGrafana.setOnAction(e -> {
+            if (tabNavigator != null) tabNavigator.accept(2);
+        });
+
         Region spacerLive = new Region();
         HBox.setHgrow(spacerLive, Priority.ALWAYS);
 
@@ -394,7 +416,8 @@ public class TopologyCanvasView extends BorderPane {
                 btnLivePlayPause, btnLiveStop,
                 new Label("Client Throttle:"), sliderLiveRate, lblLiveRate,
                 spacerLive,
-                lblLiveMetrics
+                lblLiveMetrics,
+                btnViewLiveGrafana
         );
 
         // Row 3: Instant Post-Simulation Results HUD
@@ -1494,6 +1517,7 @@ public class TopologyCanvasView extends BorderPane {
                                 srv.setCurrentQueueDepth(srv.getCurrentQueueDepth() - drained);
                                 srv.setTotalCompleted(srv.getTotalCompleted() + drained);
                                 liveTotalCompleted += drained;
+                                windowCompleted += drained;
                                 acc -= completed;
                             }
                             serverWorkAccumulators.put(srv.getId(), acc);
@@ -1508,6 +1532,101 @@ public class TopologyCanvasView extends BorderPane {
                             }
                             double current = srv.getCurrentLoadPercent();
                             srv.setCurrentLoadPercent(current * 0.88 + targetLoad * 0.12);
+                        }
+                    }
+
+                    // Periodically construct and emit LiveTelemetrySnapshot (every ~250ms)
+                    if (now - lastSnapshotNano >= 250_000_000L) {
+                        double windowSec = lastSnapshotNano == 0 ? 0.25 : (now - lastSnapshotNano) / 1_000_000_000.0;
+                        lastSnapshotNano = now;
+                        double liveIngressRps = windowDispatched / Math.max(0.05, windowSec);
+                        double liveThroughputRps = windowCompleted / Math.max(0.05, windowSec);
+                        double liveDropRps = windowDropped / Math.max(0.05, windowSec);
+                        windowDispatched = 0;
+                        windowCompleted = 0;
+                        windowDropped = 0;
+
+                        List<LiveTelemetrySnapshot.ServerHealth> serverHealthList = new ArrayList<>();
+                        List<Double> observedLatencies = new ArrayList<>();
+                        double totalCpuSum = 0.0;
+                        int activeServerCount = 0;
+                        int totalServerCount = 0;
+
+                        for (TopologyNode n : nodes) {
+                            if (n.getType() == TopologyNode.NodeType.SERVER) {
+                                totalServerCount++;
+                                boolean isActive = "ACTIVE".equalsIgnoreCase(n.getStatus());
+                                if (isActive) activeServerCount++;
+
+                                double cpu = n.getCurrentLoadPercent();
+                                totalCpuSum += cpu;
+                                int qDepth = n.getCurrentQueueDepth();
+                                int qLimit = n.getQueueLimit();
+                                double ramUsed = qDepth * avgClientRam;
+
+                                String health;
+                                if (!isActive) {
+                                    health = "DRAINING".equalsIgnoreCase(n.getStatus()) ? "DRAINING" : "OFFLINE";
+                                } else if (qDepth >= qLimit * 0.9 || ramUsed >= (n.getRamGb() * 1024.0 * 0.95)) {
+                                    health = "CRITICAL";
+                                } else if (qDepth >= qLimit * 0.5 || cpu >= 80.0) {
+                                    health = "STRESSED";
+                                } else {
+                                    health = "HEALTHY";
+                                }
+
+                                double drainRate = (n.getCores() * n.getClockSpeedMhz()) / Math.max(10.0, avgClientComplexity);
+                                double waitMs = drainRate > 0 ? (qDepth / drainRate) * 1000.0 : 0.0;
+                                double computeMs = (avgClientComplexity / n.getClockSpeedMhz()) * 1000.0;
+                                double netMs = 8.5;
+                                double latMs = netMs + waitMs + computeMs;
+                                if (isActive) {
+                                    observedLatencies.add(latMs);
+                                }
+
+                                double srvTemp = 26.0 + (cpu * 0.40) + (qDepth * 0.04);
+
+                                serverHealthList.add(new LiveTelemetrySnapshot.ServerHealth(
+                                        n.getId(), n.getName(), n.getLocation() != null ? n.getLocation().name() : "MUMBAI",
+                                        n.getCores(), n.getRamGb(), cpu, qDepth, qLimit, ramUsed,
+                                        n.getTotalCompleted(), n.getTotalDropped(),
+                                        n.getStatus(), health, srvTemp
+                                ));
+                            }
+                        }
+
+                        double p50 = 12.0, p90 = 24.0, p99 = 48.0;
+                        if (!observedLatencies.isEmpty()) {
+                            Collections.sort(observedLatencies);
+                            int p50Idx = (int) (observedLatencies.size() * 0.50);
+                            int p90Idx = Math.min(observedLatencies.size() - 1, (int) (observedLatencies.size() * 0.90));
+                            int p99Idx = Math.min(observedLatencies.size() - 1, (int) (observedLatencies.size() * 0.99));
+                            p50 = observedLatencies.get(p50Idx);
+                            p90 = observedLatencies.get(p90Idx);
+                            p99 = observedLatencies.get(p99Idx);
+                        }
+
+                        double avgCpu = totalServerCount > 0 ? totalCpuSum / totalServerCount : 0.0;
+                        double chassisTemp = 28.0 + (avgCpu * 0.38) + (liveTotalDropped > 0 ? 3.0 : 0.0);
+                        int fanRpm = 3200 + (int) (avgCpu * 38.0);
+
+                        double dropRate = liveTotalDispatched > 0 ? ((double) liveTotalDropped / liveTotalDispatched) * 100.0 : 0.0;
+                        lblLiveMetrics.setText(String.format(
+                                "● LIVE: Ingress: %,.0f r/s | Throughput: %,.0f r/s | Latency: %.1f ms (P99: %.1f ms) | Drops: %,d (%.1f%%) | Fleet: %d active",
+                                liveIngressRps, liveThroughputRps, p50, p99, liveTotalDropped, dropRate, activeServerCount
+                        ));
+
+                        if (onLiveTelemetry != null) {
+                            LiveTelemetrySnapshot snapshot = new LiveTelemetrySnapshot(
+                                    System.currentTimeMillis(),
+                                    (now - liveStartNano) / 1_000_000_000.0,
+                                    algoSelector.getValue(),
+                                    liveIngressRps, liveThroughputRps, liveDropRps,
+                                    liveTotalDispatched, liveTotalCompleted, liveTotalDropped,
+                                    p50, p90, p99, avgCpu, chassisTemp, fanRpm,
+                                    activeServerCount, totalServerCount, serverHealthList
+                            );
+                            onLiveTelemetry.accept(snapshot);
                         }
                     }
                 }
@@ -1560,6 +1679,11 @@ public class TopologyCanvasView extends BorderPane {
         if (isLiveRunning) {
             btnLivePlayPause.setText("Pause Live");
             btnLivePlayPause.setStyle("-fx-background-color: #d97706;");
+            liveStartNano = System.nanoTime();
+            lastSnapshotNano = System.nanoTime();
+            windowDispatched = 0;
+            windowCompleted = 0;
+            windowDropped = 0;
             log("[LIVE ENGINE] Live traffic stream started. Aggregate egress capacity: " + String.format("%.0f", getActiveClientsAggregateRate()) + " req/s.");
         } else {
             btnLivePlayPause.setText("Resume Live");
@@ -1576,12 +1700,20 @@ public class TopologyCanvasView extends BorderPane {
         packets.clear();
         clientAccumulators.clear();
         serverWorkAccumulators.clear();
+        liveStartNano = 0;
+        lastSnapshotNano = 0;
+        windowDispatched = 0;
+        windowCompleted = 0;
+        windowDropped = 0;
         for (TopologyNode n : nodes) {
             n.setCurrentLoadPercent(0.0);
             n.setCurrentQueueDepth(0);
         }
         lblLiveMetrics.setText("LIVE TRAFFIC: STOPPED / IDLE");
         render();
+        if (onLiveStopped != null) {
+            onLiveStopped.run();
+        }
         log("[LIVE ENGINE] Live traffic stream stopped and reset.");
     }
 
@@ -1636,6 +1768,8 @@ public class TopologyCanvasView extends BorderPane {
                 if (spawn > 0) {
                     liveTotalDispatched += spawn;
                     liveTotalDropped += spawn;
+                    windowDispatched += spawn;
+                    windowDropped += spawn;
                     c.setTotalDropped(c.getTotalDropped() + spawn);
                 }
             }
@@ -1663,6 +1797,7 @@ public class TopologyCanvasView extends BorderPane {
 
             for (int i = 0; i < spawn; i++) {
                 liveTotalDispatched++;
+                windowDispatched++;
                 Request dummyReq = new Request(c.getName() + "-" + liveTotalDispatched, new Work(c.getRequestRamMb(), c.getRequestComplexity()), new Time(0.0), c.getLocation());
                 Server chosen = algo.selectServer(dummyReq, fleet, 0.0);
 
@@ -1678,6 +1813,7 @@ public class TopologyCanvasView extends BorderPane {
 
                             if (queueFull || ramOom) {
                                 liveTotalDropped++;
+                                windowDropped++;
                                 targetNode.setTotalDropped(targetNode.getTotalDropped() + 1);
                                 c.setTotalDropped(c.getTotalDropped() + 1);
                                 packets.add(new AnimatedPacket(clientLink, 0.045, false, false));
@@ -1689,15 +1825,18 @@ public class TopologyCanvasView extends BorderPane {
                             }
                         } else {
                             liveTotalDropped++;
+                            windowDropped++;
                             targetNode.setTotalDropped(targetNode.getTotalDropped() + 1);
                             c.setTotalDropped(c.getTotalDropped() + 1);
                         }
                     } else {
                         liveTotalDropped++;
+                        windowDropped++;
                         c.setTotalDropped(c.getTotalDropped() + 1);
                     }
                 } else {
                     liveTotalDropped++;
+                    windowDropped++;
                     c.setTotalDropped(c.getTotalDropped() + 1);
                 }
             }

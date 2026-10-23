@@ -15,7 +15,9 @@ import submission.db.ServerDAOImpl;
 import submission.db.ServerEntity;
 
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Fleet Manager and Server Health Interface for JPLB Appliance.
@@ -30,6 +32,8 @@ public class FleetManagerView extends BorderPane {
     private final ServerDAO serverDao = new ServerDAOImpl(DatabaseManager.getInstance());
     private final TableView<ServerEntity> tableView = new TableView<>();
     private final ObservableList<ServerEntity> serverList = FXCollections.observableArrayList();
+    private final Map<String, LiveTelemetrySnapshot.ServerHealth> liveServerHealthMap = new HashMap<>();
+    private final Label[] portLeds = new Label[8];
 
     // Appliance HUD Labels
     private final Label operatingServersVal = new Label("0 / 0");
@@ -146,9 +150,10 @@ public class FleetManagerView extends BorderPane {
         HBox portsBox = new HBox(4);
         for (int p = 1; p <= 8; p++) {
             Label led = new Label("P" + p);
-            led.setStyle("-fx-background-color: #2e7d32; -fx-text-fill: #ffffff; -fx-font-size: 9px; " +
-                    "-fx-font-weight: bold; -fx-padding: 3 5 3 5; -fx-background-radius: 2; -fx-border-color: #1b5e20; -fx-border-width: 1;");
+            led.setStyle("-fx-background-color: #14532d; -fx-text-fill: #86efac; -fx-font-size: 9px; " +
+                    "-fx-font-weight: bold; -fx-padding: 3 5 3 5; -fx-background-radius: 2; -fx-border-color: #166534; -fx-border-width: 1;");
             portsBox.getChildren().add(led);
+            portLeds[p - 1] = led;
         }
 
         hud.add(lblPorts, 3, 0);
@@ -165,27 +170,27 @@ public class FleetManagerView extends BorderPane {
         // Table Columns
         TableColumn<ServerEntity, String> colId = new TableColumn<>("Node ID");
         colId.setCellValueFactory(new PropertyValueFactory<>("id"));
-        colId.setPrefWidth(90);
+        colId.setPrefWidth(75);
 
         TableColumn<ServerEntity, String> colName = new TableColumn<>("Server Name");
         colName.setCellValueFactory(new PropertyValueFactory<>("name"));
-        colName.setPrefWidth(160);
+        colName.setPrefWidth(135);
 
         TableColumn<ServerEntity, String> colRegion = new TableColumn<>("Region");
         colRegion.setCellValueFactory(new PropertyValueFactory<>("region"));
-        colRegion.setPrefWidth(110);
+        colRegion.setPrefWidth(95);
 
         TableColumn<ServerEntity, Integer> colCores = new TableColumn<>("CPU Cores");
         colCores.setCellValueFactory(new PropertyValueFactory<>("cpuCores"));
-        colCores.setPrefWidth(85);
+        colCores.setPrefWidth(70);
 
         TableColumn<ServerEntity, Double> colRam = new TableColumn<>("RAM (GB)");
         colRam.setCellValueFactory(new PropertyValueFactory<>("ramGb"));
-        colRam.setPrefWidth(85);
+        colRam.setPrefWidth(70);
 
-        TableColumn<ServerEntity, String> colStatus = new TableColumn<>("Status");
+        TableColumn<ServerEntity, String> colStatus = new TableColumn<>("Config Status");
         colStatus.setCellValueFactory(new PropertyValueFactory<>("status"));
-        colStatus.setPrefWidth(100);
+        colStatus.setPrefWidth(85);
         colStatus.setCellFactory(col -> new TableCell<>() {
             @Override
             protected void updateItem(String item, boolean empty) {
@@ -208,8 +213,158 @@ public class FleetManagerView extends BorderPane {
             }
         });
 
+        // 1. Live CPU Load Column (Real-time progress bar + percent)
+        TableColumn<ServerEntity, String> colLiveLoad = new TableColumn<>("Live CPU Load");
+        colLiveLoad.setPrefWidth(125);
+        colLiveLoad.setCellValueFactory(param -> new SimpleStringProperty(param.getValue().getId()));
+        colLiveLoad.setCellFactory(col -> new TableCell<>() {
+            private final ProgressBar bar = new ProgressBar(0.0);
+            private final Label lbl = new Label("Idle");
+            private final HBox cellBox = new HBox(6, bar, lbl);
+            {
+                bar.setPrefWidth(60);
+                bar.setPrefHeight(12);
+                cellBox.setAlignment(Pos.CENTER_LEFT);
+                lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px;");
+            }
+            @Override
+            protected void updateItem(String id, boolean empty) {
+                super.updateItem(id, empty);
+                if (empty || id == null) {
+                    setGraphic(null);
+                } else {
+                    LiveTelemetrySnapshot.ServerHealth sh = getHealthFor(id);
+                    if (sh != null) {
+                        double pct = sh.cpuUtilizationPercent;
+                        bar.setProgress(Math.min(1.0, Math.max(0.0, pct / 100.0)));
+                        lbl.setText(String.format("%4.1f%%", pct));
+                        if (pct >= 85.0) {
+                            bar.setStyle("-fx-accent: #ef4444;");
+                            lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #ef4444; -fx-font-weight: bold;");
+                        } else if (pct >= 60.0) {
+                            bar.setStyle("-fx-accent: #f59e0b;");
+                            lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #d97706; -fx-font-weight: bold;");
+                        } else {
+                            bar.setStyle("-fx-accent: #22c55e;");
+                            lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #15803d; -fx-font-weight: bold;");
+                        }
+                    } else {
+                        bar.setProgress(0.0);
+                        bar.setStyle("-fx-accent: #94a3b8;");
+                        lbl.setText("Idle");
+                        lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #64748b;");
+                    }
+                    setGraphic(cellBox);
+                }
+            }
+        });
+
+        // 2. Live Backlog Queue Depth Column
+        TableColumn<ServerEntity, String> colLiveQueue = new TableColumn<>("Queue Depth");
+        colLiveQueue.setPrefWidth(95);
+        colLiveQueue.setCellValueFactory(param -> new SimpleStringProperty(param.getValue().getId()));
+        colLiveQueue.setCellFactory(col -> new TableCell<>() {
+            private final Label lbl = new Label("-");
+            {
+                lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 11px;");
+                setAlignment(Pos.CENTER);
+            }
+            @Override
+            protected void updateItem(String id, boolean empty) {
+                super.updateItem(id, empty);
+                if (empty || id == null) {
+                    setGraphic(null);
+                } else {
+                    LiveTelemetrySnapshot.ServerHealth sh = getHealthFor(id);
+                    if (sh != null) {
+                        lbl.setText(String.format("%,d / %,d", sh.currentQueueDepth, sh.queueLimit));
+                        if (sh.currentQueueDepth >= sh.queueLimit * 0.8) {
+                            lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 11px; -fx-text-fill: #b91c1c; -fx-font-weight: bold;");
+                        } else if (sh.currentQueueDepth > 0) {
+                            lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 11px; -fx-text-fill: #b45309; -fx-font-weight: bold;");
+                        } else {
+                            lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 11px; -fx-text-fill: #15803d;");
+                        }
+                    } else {
+                        lbl.setText("0 / -");
+                        lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 11px; -fx-text-fill: #94a3b8;");
+                    }
+                    setGraphic(lbl);
+                }
+            }
+        });
+
+        // 3. Live Health Diagnostics Badge Column
+        TableColumn<ServerEntity, String> colLiveHealth = new TableColumn<>("Health State");
+        colLiveHealth.setPrefWidth(110);
+        colLiveHealth.setCellValueFactory(param -> new SimpleStringProperty(param.getValue().getId()));
+        colLiveHealth.setCellFactory(col -> new TableCell<>() {
+            private final Label badge = new Label("STANDBY");
+            {
+                setAlignment(Pos.CENTER);
+            }
+            @Override
+            protected void updateItem(String id, boolean empty) {
+                super.updateItem(id, empty);
+                if (empty || id == null) {
+                    setGraphic(null);
+                } else {
+                    LiveTelemetrySnapshot.ServerHealth sh = getHealthFor(id);
+                    if (sh != null) {
+                        badge.setText(sh.liveHealth);
+                        if ("HEALTHY".equalsIgnoreCase(sh.liveHealth)) {
+                            badge.setStyle("-fx-background-color: #dcfce7; -fx-text-fill: #15803d; -fx-font-weight: bold; -fx-font-size: 10px; -fx-padding: 2 6 2 6; -fx-background-radius: 3; -fx-border-color: #86efac; -fx-border-width: 1;");
+                        } else if ("STRESSED".equalsIgnoreCase(sh.liveHealth)) {
+                            badge.setStyle("-fx-background-color: #fef3c7; -fx-text-fill: #b45309; -fx-font-weight: bold; -fx-font-size: 10px; -fx-padding: 2 6 2 6; -fx-background-radius: 3; -fx-border-color: #fcd34d; -fx-border-width: 1;");
+                        } else if ("CRITICAL".equalsIgnoreCase(sh.liveHealth)) {
+                            badge.setStyle("-fx-background-color: #fee2e2; -fx-text-fill: #b91c1c; -fx-font-weight: bold; -fx-font-size: 10px; -fx-padding: 2 6 2 6; -fx-background-radius: 3; -fx-border-color: #fca5a5; -fx-border-width: 1;");
+                        } else {
+                            badge.setStyle("-fx-background-color: #f1f5f9; -fx-text-fill: #64748b; -fx-font-weight: bold; -fx-font-size: 10px; -fx-padding: 2 6 2 6; -fx-background-radius: 3;");
+                        }
+                    } else {
+                        badge.setText("STANDBY");
+                        badge.setStyle("-fx-background-color: #f1f5f9; -fx-text-fill: #94a3b8; -fx-font-size: 10px; -fx-padding: 2 6 2 6; -fx-background-radius: 3;");
+                    }
+                    setGraphic(badge);
+                }
+            }
+        });
+
+        // 4. Live Completed / Drops Throughput Column
+        TableColumn<ServerEntity, String> colLiveThroughput = new TableColumn<>("Completed / Drops");
+        colLiveThroughput.setPrefWidth(125);
+        colLiveThroughput.setCellValueFactory(param -> new SimpleStringProperty(param.getValue().getId()));
+        colLiveThroughput.setCellFactory(col -> new TableCell<>() {
+            private final Label lbl = new Label("-");
+            {
+                lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px;");
+                setAlignment(Pos.CENTER);
+            }
+            @Override
+            protected void updateItem(String id, boolean empty) {
+                super.updateItem(id, empty);
+                if (empty || id == null) {
+                    setGraphic(null);
+                } else {
+                    LiveTelemetrySnapshot.ServerHealth sh = getHealthFor(id);
+                    if (sh != null) {
+                        lbl.setText(String.format("%,d ok | %,d drop", sh.totalCompleted, sh.totalDropped));
+                        if (sh.totalDropped > 0) {
+                            lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #b91c1c; -fx-font-weight: bold;");
+                        } else {
+                            lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #15803d;");
+                        }
+                    } else {
+                        lbl.setText("-");
+                        lbl.setStyle("-fx-font-family: monospace; -fx-font-size: 10px; -fx-text-fill: #94a3b8;");
+                    }
+                    setGraphic(lbl);
+                }
+            }
+        });
+
         TableColumn<ServerEntity, String> colAction = new TableColumn<>("Actions");
-        colAction.setPrefWidth(220);
+        colAction.setPrefWidth(190);
         colAction.setCellValueFactory(param -> new SimpleStringProperty(param.getValue().getId()));
         colAction.setCellFactory(col -> new TableCell<>() {
             private final Button btnActive = new Button("Active");
@@ -250,7 +405,8 @@ public class FleetManagerView extends BorderPane {
             }
         });
 
-        tableView.getColumns().addAll(colId, colName, colRegion, colCores, colRam, colStatus, colAction);
+        tableView.getColumns().addAll(colId, colName, colRegion, colCores, colRam, colStatus,
+                colLiveLoad, colLiveQueue, colLiveHealth, colLiveThroughput, colAction);
         tableView.setItems(serverList);
 
         box.getChildren().add(tableView);
@@ -415,5 +571,83 @@ public class FleetManagerView extends BorderPane {
             alert.initOwner(getScene().getWindow());
         }
         alert.show();
+    }
+
+    private LiveTelemetrySnapshot.ServerHealth getHealthFor(String id) {
+        if (id == null) return null;
+        LiveTelemetrySnapshot.ServerHealth sh = liveServerHealthMap.get(id);
+        if (sh != null) return sh;
+        for (LiveTelemetrySnapshot.ServerHealth h : liveServerHealthMap.values()) {
+            if (id.equalsIgnoreCase(h.id) || id.equalsIgnoreCase(h.name)) {
+                return h;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Updates appliance hardware telemetry and real-time server health diagnostics
+     * dynamically as live test packets flow through the cluster.
+     */
+    public void updateLiveTelemetry(LiveTelemetrySnapshot snapshot) {
+        if (snapshot == null) return;
+
+        liveServerHealthMap.clear();
+        for (LiveTelemetrySnapshot.ServerHealth sh : snapshot.serverHealths) {
+            liveServerHealthMap.put(sh.id, sh);
+            liveServerHealthMap.put(sh.name, sh);
+        }
+
+        operatingServersVal.setText(snapshot.activeServers + " / " + snapshot.totalServers);
+        operatingServersBar.setProgress(snapshot.totalServers > 0 ? (double) snapshot.activeServers / snapshot.totalServers : 0.0);
+        systemLoadVal.setText(String.format("%.1f%%", snapshot.avgCpuPercent));
+        fanSpeedVal.setText(String.format("%,d RPM", snapshot.fanRpm));
+        cpuTempVal.setText(String.format("%.1f C", snapshot.chassisTempC));
+
+        updateEthernetLeds(snapshot);
+        tableView.refresh();
+    }
+
+    /**
+     * Resets hardware gauges when live simulation is stopped.
+     */
+    public void onLiveStopped() {
+        liveServerHealthMap.clear();
+        systemLoadVal.setText("< 1%");
+        fanSpeedVal.setText("3,200 RPM");
+        cpuTempVal.setText("24.8 C");
+        resetEthernetLeds();
+        tableView.refresh();
+    }
+
+    private void updateEthernetLeds(LiveTelemetrySnapshot snapshot) {
+        List<LiveTelemetrySnapshot.ServerHealth> servers = snapshot.serverHealths;
+        for (int p = 0; p < 8; p++) {
+            Label led = portLeds[p];
+            if (led == null) continue;
+            if (p < servers.size()) {
+                LiveTelemetrySnapshot.ServerHealth sh = servers.get(p);
+                if (sh.totalDropped > 0 || "CRITICAL".equalsIgnoreCase(sh.liveHealth)) {
+                    led.setStyle("-fx-background-color: #ef4444; -fx-text-fill: #ffffff; -fx-font-size: 9px; -fx-font-weight: bold; -fx-padding: 3 5 3 5; -fx-background-radius: 2; -fx-border-color: #b91c1c; -fx-border-width: 1;");
+                } else if (sh.currentQueueDepth > 0 || "STRESSED".equalsIgnoreCase(sh.liveHealth)) {
+                    led.setStyle("-fx-background-color: #f59e0b; -fx-text-fill: #ffffff; -fx-font-size: 9px; -fx-font-weight: bold; -fx-padding: 3 5 3 5; -fx-background-radius: 2; -fx-border-color: #d97706; -fx-border-width: 1;");
+                } else if ("ACTIVE".equalsIgnoreCase(sh.configuredStatus)) {
+                    led.setStyle("-fx-background-color: #22c55e; -fx-text-fill: #ffffff; -fx-font-size: 9px; -fx-font-weight: bold; -fx-padding: 3 5 3 5; -fx-background-radius: 2; -fx-border-color: #15803d; -fx-border-width: 1;");
+                } else {
+                    led.setStyle("-fx-background-color: #14532d; -fx-text-fill: #86efac; -fx-font-size: 9px; -fx-font-weight: bold; -fx-padding: 3 5 3 5; -fx-background-radius: 2; -fx-border-color: #166534; -fx-border-width: 1;");
+                }
+            } else {
+                led.setStyle("-fx-background-color: #1e293b; -fx-text-fill: #64748b; -fx-font-size: 9px; -fx-font-weight: bold; -fx-padding: 3 5 3 5; -fx-background-radius: 2; -fx-border-color: #334155; -fx-border-width: 1;");
+            }
+        }
+    }
+
+    private void resetEthernetLeds() {
+        for (int p = 0; p < 8; p++) {
+            Label led = portLeds[p];
+            if (led != null) {
+                led.setStyle("-fx-background-color: #14532d; -fx-text-fill: #86efac; -fx-font-size: 9px; -fx-font-weight: bold; -fx-padding: 3 5 3 5; -fx-background-radius: 2; -fx-border-color: #166534; -fx-border-width: 1;");
+            }
+        }
     }
 }

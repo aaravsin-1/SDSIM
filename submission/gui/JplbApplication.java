@@ -87,11 +87,29 @@ public class JplbApplication extends Application {
             });
         });
 
+        // Wire real-time live telemetry streaming to Fleet Manager and Grafana
+        topologyView.setOnLiveTelemetry(snapshot -> {
+            Platform.runLater(() -> {
+                fleetView.updateLiveTelemetry(snapshot);
+                grafanaView.updateLiveTelemetry(snapshot);
+            });
+        });
+
+        topologyView.setOnLiveStopped(() -> {
+            Platform.runLater(() -> {
+                fleetView.onLiveStopped();
+                grafanaView.onLiveStopped();
+            });
+        });
+
         // Wire direct tab navigation from Topology HUD to Telemetry Charts
         topologyView.setTabNavigator(tabIndex -> {
             Platform.runLater(() -> {
                 if (tabIndex >= 0 && tabIndex < tabPane.getTabs().size()) {
                     tabPane.getSelectionModel().select(tabIndex);
+                    if (tabIndex == 2) {
+                        grafanaView.activateLiveStreamMode();
+                    }
                 }
             });
         });

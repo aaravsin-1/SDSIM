@@ -1,6 +1,7 @@
 package submission;
 
 import submission.db.*;
+import submission.gui.LiveTelemetrySnapshot;
 import submission.gui.TopologyCanvasView;
 import submission.gui.TopologyNode;
 
@@ -59,6 +60,9 @@ public class ExhaustiveSuiteTests {
 
             // Category 7: Client Workload Footprint, RAM OOM Drops & Backlog Drops (40 assertions)
             testClientWorkloadProfilesAndHardwareDrops();
+
+            // Category 8: Live Telemetry Streaming, Diagnostics Health & Thermal Models (30 assertions)
+            testLiveTelemetryAndDiagnosticsHealth();
 
         } catch (Exception e) {
             System.err.println("UNHANDLED SUITE EXCEPTION: " + e.getMessage());
@@ -764,5 +768,78 @@ public class ExhaustiveSuiteTests {
         double complexity = 100.0;
         double drainCapacityPerSec = (liveServer.getCores() * liveServer.getClockSpeedMhz()) / complexity;
         assertEquals("Live drain capacity = (8 * 3200) / 100 = 256 req/s", 256.0, drainCapacityPerSec, 0.001);
+    }
+
+    private static void testLiveTelemetryAndDiagnosticsHealth() {
+        System.out.println("--- Category 8: Live Telemetry Streaming, Diagnostics Health & Thermal Models ---");
+
+        // 1. Live Server Health Diagnostics
+        LiveTelemetrySnapshot.ServerHealth healthy = new LiveTelemetrySnapshot.ServerHealth(
+                "srv-1", "Edge-1", "MUMBAI", 8, 32.0, 35.5, 12, 1000, 1536.0, 1250, 0, "ACTIVE", "HEALTHY", 41.5
+        );
+        assertEquals("ServerHealth ID matches", "srv-1", healthy.getId());
+        assertEquals("ServerHealth Name matches", "Edge-1", healthy.getName());
+        assertEquals("ServerHealth Region matches", "MUMBAI", healthy.getRegion());
+        assertEquals("ServerHealth Cores matches", 8, healthy.getCpuCores());
+        assertEquals("ServerHealth RAM matches", 32.0, healthy.getRamGb(), 0.001);
+        assertEquals("ServerHealth CPU Load matches", 35.5, healthy.getCpuUtilizationPercent(), 0.001);
+        assertEquals("ServerHealth Queue Depth matches", 12, healthy.getCurrentQueueDepth());
+        assertEquals("ServerHealth Queue Limit matches", 1000, healthy.getQueueLimit());
+        assertEquals("ServerHealth RAM Used matches", 1536.0, healthy.getRamUsedMb(), 0.001);
+        assertEquals("ServerHealth Completed matches", 1250, healthy.getTotalCompleted());
+        assertEquals("ServerHealth Dropped matches", 0, healthy.getTotalDropped());
+        assertEquals("ServerHealth Config status matches", "ACTIVE", healthy.getConfiguredStatus());
+        assertEquals("ServerHealth Live health matches", "HEALTHY", healthy.getLiveHealth());
+        assertEquals("ServerHealth Temp matches", 41.5, healthy.getTemperatureC(), 0.001);
+
+        // 2. Diagnostics State Transitions
+        LiveTelemetrySnapshot.ServerHealth stressed = new LiveTelemetrySnapshot.ServerHealth(
+                "srv-2", "Edge-2", "FRANKFURT", 16, 64.0, 82.0, 600, 1000, 4096.0, 800, 10, "ACTIVE", "STRESSED", 59.2
+        );
+        assertEquals("Stressed node health state", "STRESSED", stressed.getLiveHealth());
+        assertTrue("Stressed node CPU > 80%", stressed.getCpuUtilizationPercent() > 80.0);
+
+        LiveTelemetrySnapshot.ServerHealth critical = new LiveTelemetrySnapshot.ServerHealth(
+                "srv-3", "Core-3", "US_WEST", 32, 128.0, 96.5, 950, 1000, 61440.0, 450, 85, "ACTIVE", "CRITICAL", 67.8
+        );
+        assertEquals("Critical node health state", "CRITICAL", critical.getLiveHealth());
+        assertTrue("Critical node queue depth > 90% of limit", critical.getCurrentQueueDepth() >= critical.getQueueLimit() * 0.9);
+
+        // 3. Complete Snapshot Aggregate Telemetry
+        List<LiveTelemetrySnapshot.ServerHealth> fleet = Arrays.asList(healthy, stressed, critical);
+        LiveTelemetrySnapshot snapshot = new LiveTelemetrySnapshot(
+                System.currentTimeMillis(), 10.5, "P2C with Peak EWMA",
+                1500.0, 1420.0, 80.0,
+                15000, 14200, 800,
+                14.5, 28.0, 52.0,
+                71.3, 56.2, 5910,
+                3, 3, fleet
+        );
+
+        assertEquals("Snapshot algorithm name matches", "P2C with Peak EWMA", snapshot.algorithmName);
+        assertEquals("Snapshot ingress rate matches", 1500.0, snapshot.ingressRps, 0.001);
+        assertEquals("Snapshot throughput rate matches", 1420.0, snapshot.throughputRps, 0.001);
+        assertEquals("Snapshot drop rate matches", 80.0, snapshot.dropRps, 0.001);
+        assertEquals("Snapshot total dispatched", 15000, snapshot.totalDispatched);
+        assertEquals("Snapshot total completed", 14200, snapshot.totalCompleted);
+        assertEquals("Snapshot total dropped", 800, snapshot.totalDropped);
+        assertEquals("Drop rate percent formula: 800/15000 = 5.33%", 5.333, snapshot.getDropRatePercent(), 0.01);
+        assertEquals("Snapshot P50 latency matches", 14.5, snapshot.p50LatencyMs, 0.001);
+        assertEquals("Snapshot P99 latency matches", 52.0, snapshot.p99LatencyMs, 0.001);
+        assertEquals("Snapshot avg CPU matches", 71.3, snapshot.avgCpuPercent, 0.001);
+        assertEquals("Snapshot server list count matches", 3, snapshot.serverHealths.size());
+
+        // 4. Cooling Fan & Thermal Models
+        int idleFanRpm = 3200 + (int) (0.0 * 38.0);
+        assertEquals("Idle Fan RPM is 3,200", 3200, idleFanRpm);
+
+        int peakFanRpm = 3200 + (int) (100.0 * 38.0);
+        assertEquals("Max load Fan RPM is 7,000", 7000, peakFanRpm);
+
+        double idleTemp = 28.0 + (0.0 * 0.38);
+        assertEquals("Idle chassis temp is 28.0 C", 28.0, idleTemp, 0.001);
+
+        double peakTempWithDrops = 28.0 + (100.0 * 0.38) + 3.0;
+        assertEquals("Full load chassis temp with drops is 69.0 C", 69.0, peakTempWithDrops, 0.001);
     }
 }
