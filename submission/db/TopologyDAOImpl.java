@@ -54,7 +54,7 @@ public class TopologyDAOImpl implements TopologyDAO {
                     psNode.setDouble(5, n.getY());
                     psNode.setString(6, n.getRegion());
                     psNode.setInt(7, n.getCores());
-                    psNode.setDouble(8, n.getClockSpeedMhz());
+                    psNode.setDouble(8, n.getType() == TopologyNode.NodeType.CLIENT ? n.getClientRateRps() : n.getClockSpeedMhz());
                     psNode.setDouble(9, n.getRamGb());
                     psNode.setInt(10, n.getQueueLimit());
                     psNode.setString(11, n.getStatus());
@@ -128,6 +128,9 @@ public class TopologyDAOImpl implements TopologyDAO {
                 }
 
                 TopologyNode node = new TopologyNode(id, name, type, x, y, loc, cores, clock, ram, queue, ip, port);
+                if (type == TopologyNode.NodeType.CLIENT && clock > 0) {
+                    node.setClientRateRps(clock);
+                }
                 node.setStatus(status);
                 list.add(node);
             }

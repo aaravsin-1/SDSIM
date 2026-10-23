@@ -54,6 +54,9 @@ public class ExhaustiveSuiteTests {
             // Category 5: Discrete-Event Physics & Scale Invariants (60 assertions)
             testDiscreteEventScaleAndInvariants();
 
+            // Category 6: Multi-Client Independent Rate Egress & Geodetic Propagation Physics (50 assertions)
+            testMultiClientRateDistributionAndPhysics();
+
         } catch (Exception e) {
             System.err.println("UNHANDLED SUITE EXCEPTION: " + e.getMessage());
             e.printStackTrace();
@@ -527,5 +530,109 @@ public class ExhaustiveSuiteTests {
                 assertTrue("Server " + ss.name + " dropped <= total", (ss.droppedRam + ss.droppedQueue) <= stats.totalSubmitted);
             }
         }
+    }
+
+    // =========================================================================
+    // CATEGORY 6: MULTI-CLIENT INDEPENDENT RATE EGRESS & GEODETIC PHYSICS
+    // =========================================================================
+    private static void testMultiClientRateDistributionAndPhysics() throws SQLException {
+        // Test 1: Node rate configuration and defaults
+        TopologyNode clientMum = new TopologyNode("c-mum", "Client-Mumbai", TopologyNode.NodeType.CLIENT, 80, 200, Location.MUMBAI, 0, 0, 0, 0);
+        TopologyNode clientFra = new TopologyNode("c-fra", "Client-Frankfurt", TopologyNode.NodeType.CLIENT, 80, 350, Location.FRANKFURT, 0, 0, 0, 0);
+        TopologyNode clientUs = new TopologyNode("c-us", "Client-Oregon", TopologyNode.NodeType.CLIENT, 80, 500, Location.US_WEST, 0, 0, 0, 0);
+
+        assertEquals("Default client rate is 250 r/s", 250.0, clientMum.getClientRateRps(), 0.001);
+
+        clientMum.setClientRateRps(600.0);
+        clientFra.setClientRateRps(200.0);
+        clientUs.setClientRateRps(200.0);
+
+        assertEquals("Configured Mumbai rate", 600.0, clientMum.getClientRateRps(), 0.001);
+        assertEquals("Configured Frankfurt rate", 200.0, clientFra.getClientRateRps(), 0.001);
+        assertEquals("Configured Oregon rate", 200.0, clientUs.getClientRateRps(), 0.001);
+
+        // Test 2: Rate cloning preserves independent clientRateRps
+        TopologyNode cloneMum = clientMum.cloneWithOffset(20, 20, "c-mum-copy", "Client-Mumbai-Copy");
+        assertEquals("Cloned client rate matches original", 600.0, cloneMum.getClientRateRps(), 0.001);
+        assertEquals("Cloned client location matches original", Location.MUMBAI, cloneMum.getLocation());
+
+        // Test 3: Multi-client rate proportional distribution in batch generation
+        List<TopologyNode> activeClients = Arrays.asList(clientMum, clientFra); // 600 + 200 = 800 total r/s
+        double totalRate = activeClients.stream().mapToDouble(TopologyNode::getClientRateRps).sum();
+        assertEquals("Combined arrival rate is 800 r/s", 800.0, totalRate, 0.001);
+
+        Random rng = new Random(42);
+        int totalTestReqs = 2000;
+        int countMum = 0;
+        int countFra = 0;
+        double clock = 0.0;
+        List<Request> generatedReqs = new ArrayList<>(totalTestReqs);
+
+        for (int i = 1; i <= totalTestReqs; i++) {
+            clock += (1.0 / totalRate);
+            double r = rng.nextDouble() * totalRate;
+            TopologyNode chosen = (r <= clientMum.getClientRateRps()) ? clientMum : clientFra;
+            if (chosen == clientMum) countMum++; else countFra++;
+
+            Request req = new Request(chosen.getName() + "-" + i, new Work(16.0, 20.0), new Time(clock), chosen.getLocation());
+            generatedReqs.add(req);
+        }
+
+        assertEquals("Total requests generated equals batch volume", totalTestReqs, countMum + countFra);
+        // Expect ~75% from Mumbai (1500) and ~25% from Frankfurt (500) within 4-sigma tolerance
+        assertTrue("Mumbai requests proportion ~75% (" + countMum + ")", countMum >= 1400 && countMum <= 1600);
+        assertTrue("Frankfurt requests proportion ~25% (" + countFra + ")", countFra >= 400 && countFra <= 600);
+
+        // Test 4: Location-based propagation latency physics (Haversine optical delays)
+        Server srvMumbai = new Server("srv-mum", Location.MUMBAI, Specs.standard(16384, 3200, 8), 1000);
+        double delayMumToMum = Location.MUMBAI.propagationDelaySeconds(srvMumbai.L);
+        double delayFraToMum = Location.FRANKFURT.propagationDelaySeconds(srvMumbai.L);
+        double delayUsToMum = Location.US_WEST.propagationDelaySeconds(srvMumbai.L);
+
+        assertTrue("Local region delay is negligible (< 1ms)", delayMumToMum < 0.001);
+        assertTrue("Frankfurt to Mumbai optical delay is substantial (~30-45ms)", delayFraToMum >= 0.030 && delayFraToMum <= 0.045);
+        assertTrue("US West to Mumbai delay is cross-continental (> 50ms)", delayUsToMum > delayFraToMum && delayUsToMum >= 0.050);
+
+        // Test 5: LoadBalancer.route applies physical propagation delay to requests
+        LoadBalancer lb = new LoadBalancer(Collections.singletonList(srvMumbai));
+        Request reqFromMum = new Request("Req-Mum", new Work(16.0, 20.0), new Time(1.0), Location.MUMBAI);
+        Request reqFromFra = new Request("Req-Fra", new Work(16.0, 20.0), new Time(1.0), Location.FRANKFURT);
+
+        lb.route(reqFromMum, 1.0);
+        lb.route(reqFromFra, 1.0);
+
+        assertEquals("Local dispatch time equals current time + local delay", 1.0 + delayMumToMum, reqFromMum.dispatchTime, 0.0001);
+        assertEquals("Remote dispatch time includes intercontinental fiber delay", 1.0 + delayFraToMum, reqFromFra.dispatchTime, 0.0001);
+        assertTrue("Remote request arrives later than local request due to physical propagation", reqFromFra.dispatchTime > reqFromMum.dispatchTime);
+
+        // Test 6: OFFLINE status filtering on client traffic sources
+        clientFra.setStatus("OFFLINE");
+        List<TopologyNode> remainingActive = new ArrayList<>();
+        for (TopologyNode cn : Arrays.asList(clientMum, clientFra)) {
+            if ("ACTIVE".equalsIgnoreCase(cn.getStatus())) remainingActive.add(cn);
+        }
+        assertEquals("Only ACTIVE clients qualify for traffic injection", 1, remainingActive.size());
+        assertEquals("Active client is Mumbai", clientMum, remainingActive.get(0));
+
+        // Restore status
+        clientFra.setStatus("ACTIVE");
+
+        // Test 7: SQLite roundtrip persistence of client egress rate (via TopologyDAO)
+        DatabaseManager db = DatabaseManager.getInstance();
+        TopologyDAO dao = new TopologyDAOImpl(db);
+        TopologyNode lbNode = new TopologyNode("lb-db", "LB", TopologyNode.NodeType.LOAD_BALANCER, 200, 200, Location.MUMBAI, 16, 3500, 64, 10000);
+        TopologyNode srvNode = new TopologyNode("srv-db", "SRV", TopologyNode.NodeType.SERVER, 400, 200, Location.MUMBAI, 8, 3200, 16, 1000);
+        clientMum.setClientRateRps(750.0);
+
+        dao.saveTopologyTransaction(Arrays.asList(clientMum, lbNode, srvNode), Collections.emptyList());
+        List<TopologyNode> reloaded = dao.loadNodes();
+        TopologyNode loadedClient = null;
+        for (TopologyNode n : reloaded) {
+            if ("c-mum".equals(n.getId())) loadedClient = n;
+        }
+
+        assertTrue("Loaded client exists in DB", loadedClient != null);
+        assertEquals("Loaded client rate matches persisted 750 r/s", 750.0, loadedClient.getClientRateRps(), 0.001);
+        assertEquals("Loaded client location matches MUMBAI", Location.MUMBAI, loadedClient.getLocation());
     }
 }

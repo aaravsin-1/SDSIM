@@ -38,6 +38,7 @@ public class TopologyNode {
     private String ipAddress;
     private int port;
     private int currentQueueDepth;
+    private double clientRateRps = 250.0;
     private ServerEntity serverEntity;
     private static int clientIpCounter = 21;
     private static int serverIpCounter = 11;
@@ -128,8 +129,9 @@ public class TopologyNode {
     }
 
     public boolean contains(double px, double py, double radius) {
-        double dx = px - x;
-        double dy = py - y;
+        double dx = Math.abs(px - x);
+        double dy = Math.abs(py - y);
+        if (dx <= 48 && dy <= 30) return true;
         return (dx * dx + dy * dy) <= (radius * radius);
     }
 
@@ -269,11 +271,20 @@ public class TopologyNode {
         this.currentQueueDepth = Math.max(0, currentQueueDepth);
     }
 
+    public double getClientRateRps() {
+        return clientRateRps;
+    }
+
+    public void setClientRateRps(double clientRateRps) {
+        this.clientRateRps = Math.max(1.0, clientRateRps);
+    }
+
     public TopologyNode cloneWithOffset(double dx, double dy, String newId, String newName) {
         TopologyNode clone = new TopologyNode(newId, newName, type, x + dx, y + dy, location, cores, clockSpeedMhz, ramGb, queueLimit);
         clone.setStatus(status);
         clone.setIpAddress(ipAddress);
         clone.setPort(port);
+        clone.setClientRateRps(clientRateRps);
         return clone;
     }
 
