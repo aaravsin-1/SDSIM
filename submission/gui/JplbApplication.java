@@ -87,10 +87,19 @@ public class JplbApplication extends Application {
             });
         });
 
-        Tab tabTopology = new Tab("Status (GNS3 Topology)", topologyView);
-        Tab tabFleet = new Tab("Server Health (Fleet Manager)", fleetView);
-        Tab tabGrafana = new Tab("Performance Statistics (Telemetry)", grafanaView);
-        Tab tabBenchmark = new Tab("Benchmark Arena (Verification)", benchmarkView);
+        // Wire direct tab navigation from Topology HUD to Telemetry Charts
+        topologyView.setTabNavigator(tabIndex -> {
+            Platform.runLater(() -> {
+                if (tabIndex >= 0 && tabIndex < tabPane.getTabs().size()) {
+                    tabPane.getSelectionModel().select(tabIndex);
+                }
+            });
+        });
+
+        Tab tabTopology = new Tab("1. Topology Studio (Build & Simulate)", topologyView);
+        Tab tabFleet = new Tab("2. Fleet Manager (Server Health & Database)", fleetView);
+        Tab tabGrafana = new Tab("3. Telemetry & Analytics (Performance Charts)", grafanaView);
+        Tab tabBenchmark = new Tab("4. Algorithm Arena (Multi-Algorithm Benchmark)", benchmarkView);
 
         tabPane.getTabs().addAll(tabTopology, tabFleet, tabGrafana, tabBenchmark);
         root.setCenter(tabPane);

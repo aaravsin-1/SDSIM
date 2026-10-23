@@ -105,7 +105,21 @@ public class BenchmarkArenaView extends BorderPane {
         cbWorkload.setValue("Standard Web Mix");
 
         VBox paramBox = new VBox(8);
-        HBox rowReq = new HBox(8, new Label("Requests:"), tfRequestCount);
+
+        HBox presetBox = new HBox(3);
+        presetBox.setAlignment(Pos.CENTER_LEFT);
+        String[] pillLabels = {"1k", "10k", "50k", "100k", "500k", "1M"};
+        String[] pillValues = {"1000", "10000", "50000", "100000", "500000", "1000000"};
+        for (int i = 0; i < pillLabels.length; i++) {
+            final String val = pillValues[i];
+            Button pill = new Button(pillLabels[i]);
+            pill.getStyleClass().add("preset-pill");
+            pill.setOnAction(e -> tfRequestCount.setText(val));
+            presetBox.getChildren().add(pill);
+        }
+
+        tfRequestCount.setPrefWidth(75);
+        HBox rowReq = new HBox(6, new Label("Requests:"), tfRequestCount, presetBox);
         rowReq.setAlignment(Pos.CENTER_LEFT);
         HBox rowWork = new HBox(8, new Label("Profile:"), cbWorkload);
         rowWork.setAlignment(Pos.CENTER_LEFT);
@@ -210,8 +224,8 @@ public class BenchmarkArenaView extends BorderPane {
         int reqCount;
         try {
             reqCount = Integer.parseInt(tfRequestCount.getText().trim());
-            if (reqCount < 100 || reqCount > 100000) {
-                showAlert(Alert.AlertType.WARNING, "Invalid Parameter", "Request count must be between 100 and 100,000.");
+            if (reqCount < 10 || reqCount > 1_000_000) {
+                showAlert(Alert.AlertType.WARNING, "Invalid Parameter", "Request count must be between 10 and 1,000,000.");
                 return;
             }
         } catch (NumberFormatException e) {
@@ -401,6 +415,9 @@ public class BenchmarkArenaView extends BorderPane {
         Alert alert = new Alert(type, msg);
         alert.setTitle(title);
         alert.setHeaderText(null);
-        alert.showAndWait();
+        if (getScene() != null && getScene().getWindow() != null) {
+            alert.initOwner(getScene().getWindow());
+        }
+        alert.show();
     }
 }

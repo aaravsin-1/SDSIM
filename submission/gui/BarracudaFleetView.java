@@ -411,6 +411,9 @@ public class BarracudaFleetView extends BorderPane {
         Alert alert = new Alert(type, msg);
         alert.setTitle(title);
         alert.setHeaderText(null);
-        alert.showAndWait();
+        if (getScene() != null && getScene().getWindow() != null) {
+            alert.initOwner(getScene().getWindow());
+        }
+        alert.show();
     }
 }

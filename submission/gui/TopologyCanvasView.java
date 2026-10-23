@@ -80,6 +80,12 @@ public class TopologyCanvasView extends BorderPane {
     private final ProgressBar simProgress = new ProgressBar(0.0);
     private boolean isBatchSimulating = false;
 
+    // Simulation Results HUD Bar & Tab Navigation
+    private final HBox resultsHud = new HBox(10);
+    private final Label lblHudMetrics = new Label("Ready to run discrete-event simulation.");
+    private final Button btnViewTelemetry = new Button("View Full Telemetry Charts ->");
+    private Consumer<Integer> tabNavigator;
+
     // Live Continuous Simulation Controls
     private final ToggleButton btnLivePlayPause = new ToggleButton("Play Live");
     private final Button btnLiveStop = new Button("Stop Live");
@@ -222,6 +228,10 @@ public class TopologyCanvasView extends BorderPane {
         this.onFleetModifiedCallback = callback;
     }
 
+    public void setTabNavigator(Consumer<Integer> tabNavigator) {
+        this.tabNavigator = tabNavigator;
+    }
+
     private void notifyFleetModified() {
         if (onFleetModifiedCallback != null) {
             onFleetModifiedCallback.run();
@@ -237,30 +247,18 @@ public class TopologyCanvasView extends BorderPane {
     }
 
     private VBox createTopControlToolbar() {
-        VBox container = new VBox(4);
+        VBox container = new VBox(6);
         container.setStyle("-fx-background-color: #dce7f0; -fx-border-color: #b8cddc; -fx-border-width: 0 0 1 0; -fx-padding: 6 12 6 12;");
 
-        // Row 1: Algorithms, Batch Run & Cable Tool
-        HBox row1 = new HBox(8);
-        row1.setAlignment(Pos.CENTER_LEFT);
+        // Row 1: 3-Step Guided Workflow Bar
+        HBox workflowRow = new HBox(8);
+        workflowRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label title = new Label("GNS3 TOPOLOGY STUDIO");
-        title.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 13px; -fx-text-fill: #005a9c; -fx-font-weight: bold;");
-
-        algoSelector.getItems().addAll(
-                "Peak EWMA P2C (SOTA)",
-                "HPX Adaptive Work-Stealing (SOTA)",
-                "Predictive Latency Gradient PLGO (SOTA)",
-                "Least Connections",
-                "Weighted Round Robin",
-                "Round Robin"
-        );
-        algoSelector.setValue("Peak EWMA P2C (SOTA)");
-
-        tfRequestCount.setPrefWidth(65);
-
-        btnRunBatchSim.getStyleClass().add("button-primary");
-        btnRunBatchSim.setOnAction(e -> runBatchSimulation());
+        // STEP 1: Topology Design
+        HBox step1Box = new HBox(6);
+        step1Box.setAlignment(Pos.CENTER_LEFT);
+        Label step1Badge = new Label("STEP 1: TOPOLOGY");
+        step1Badge.getStyleClass().add("step-badge");
 
         btnCableTool.setStyle("-fx-font-weight: bold;");
         btnCableTool.setOnAction(e -> {
@@ -276,30 +274,91 @@ public class TopologyCanvasView extends BorderPane {
             render();
         });
 
-        Button btnSyncDb = new Button("Sync to SQLite");
+        MenuButton btnTopologyPresets = new MenuButton("Cluster Presets");
+        MenuItem mDefault = new MenuItem("Standard 4-Node Cluster");
+        mDefault.setOnAction(e -> initDefaultTopology());
+        MenuItem mAws = new MenuItem("AWS Multi-Region Mesh");
+        mAws.setOnAction(e -> initAwsFleetTopology());
+        MenuItem mEnt = new MenuItem("Enterprise 8-Node Fleet");
+        mEnt.setOnAction(e -> initEnterpriseTopology());
+        MenuItem mClear = new MenuItem("Clear All Canvas");
+        mClear.setOnAction(e -> clearTopology());
+        btnTopologyPresets.getItems().addAll(mDefault, mAws, mEnt, new SeparatorMenuItem(), mClear);
+
+        step1Box.getChildren().addAll(step1Badge, btnCableTool, btnTopologyPresets);
+
+        // STEP 2: Workload & Algorithm
+        HBox step2Box = new HBox(6);
+        step2Box.setAlignment(Pos.CENTER_LEFT);
+        Label step2Badge = new Label("STEP 2: WORKLOAD");
+        step2Badge.getStyleClass().add("step-badge");
+
+        algoSelector.getItems().clear();
+        algoSelector.getItems().addAll(
+                "Peak EWMA P2C (SOTA)",
+                "HPX Adaptive Work-Stealing (SOTA)",
+                "Predictive Latency Gradient PLGO (SOTA)",
+                "Least Connections",
+                "Weighted Round Robin",
+                "Round Robin"
+        );
+        algoSelector.setValue("Peak EWMA P2C (SOTA)");
+
+        tfRequestCount.setPrefWidth(72);
+        tfRequestCount.setPromptText("1-1000000");
+
+        // Preset volume buttons
+        HBox volumePresetPills = new HBox(3);
+        volumePresetPills.setAlignment(Pos.CENTER_LEFT);
+        String[] pillLabels = {"1k", "10k", "50k", "100k", "500k", "1M"};
+        String[] pillValues = {"1000", "10000", "50000", "100000", "500000", "1000000"};
+        for (int i = 0; i < pillLabels.length; i++) {
+            final String val = pillValues[i];
+            Button pill = new Button(pillLabels[i]);
+            pill.getStyleClass().add("preset-pill");
+            pill.setOnAction(e -> tfRequestCount.setText(val));
+            volumePresetPills.getChildren().add(pill);
+        }
+
+        step2Box.getChildren().addAll(step2Badge, algoSelector, new Label("Requests:"), tfRequestCount, volumePresetPills);
+
+        // STEP 3: Execute Benchmark
+        HBox step3Box = new HBox(6);
+        step3Box.setAlignment(Pos.CENTER_LEFT);
+        Label step3Badge = new Label("STEP 3: EXECUTE");
+        step3Badge.getStyleClass().add("step-badge");
+
+        btnRunBatchSim.getStyleClass().add("button-primary");
+        btnRunBatchSim.setStyle("-fx-font-size: 11px; -fx-padding: 4 12 4 12; -fx-font-weight: bold;");
+        btnRunBatchSim.setOnAction(e -> runBatchSimulation());
+
+        simProgress.setPrefWidth(85);
+
+        step3Box.getChildren().addAll(step3Badge, btnRunBatchSim, simProgress);
+
+        Region spacerWorkflow = new Region();
+        HBox.setHgrow(spacerWorkflow, Priority.ALWAYS);
+
+        Button btnSyncDb = new Button("Sync DB");
         btnSyncDb.setOnAction(e -> syncTopologyToDatabase());
 
-        Button btnLoadDb = new Button("Load from SQLite");
+        Button btnLoadDb = new Button("Load DB");
         btnLoadDb.setOnAction(e -> syncFromDatabase());
 
-        Region spacer1 = new Region();
-        HBox.setHgrow(spacer1, Priority.ALWAYS);
-
-        row1.getChildren().addAll(
-                title, new Separator(),
-                new Label("Algorithm:"), algoSelector,
-                new Label("Batch Reqs:"), tfRequestCount,
-                btnRunBatchSim, simProgress,
-                new Separator(),
-                btnCableTool,
-                spacer1,
+        workflowRow.getChildren().addAll(
+                step1Box,
+                new Separator(javafx.geometry.Orientation.VERTICAL),
+                step2Box,
+                new Separator(javafx.geometry.Orientation.VERTICAL),
+                step3Box,
+                spacerWorkflow,
                 btnLoadDb, btnSyncDb
         );
 
-        // Row 2: Live Continuous Simulation Controls & Status HUD
-        HBox row2 = new HBox(10);
-        row2.setAlignment(Pos.CENTER_LEFT);
-        row2.setStyle("-fx-background-color: #ecf3f9; -fx-padding: 4 8 4 8; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-background-radius: 3;");
+        // Row 2: Live Engine & Dynamic Rates
+        HBox liveRow = new HBox(10);
+        liveRow.setAlignment(Pos.CENTER_LEFT);
+        liveRow.setStyle("-fx-background-color: #ecf3f9; -fx-padding: 3 8 3 8; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-background-radius: 3;");
 
         btnLivePlayPause.getStyleClass().add("button-success");
         btnLivePlayPause.setOnAction(e -> toggleLiveSimulation());
@@ -307,25 +366,48 @@ public class TopologyCanvasView extends BorderPane {
         btnLiveStop.getStyleClass().add("button-danger");
         btnLiveStop.setOnAction(e -> stopLiveSimulation());
 
-        sliderLiveRate.setPrefWidth(140);
+        sliderLiveRate.setPrefWidth(120);
         sliderLiveRate.valueProperty().addListener((obs, oldV, newV) -> {
             lblLiveRate.setText(String.format("%.0f req/s", newV.doubleValue()));
         });
 
         lblLiveMetrics.setStyle("-fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #005a9c;");
 
-        Region spacer2 = new Region();
-        HBox.setHgrow(spacer2, Priority.ALWAYS);
+        Region spacerLive = new Region();
+        HBox.setHgrow(spacerLive, Priority.ALWAYS);
 
-        row2.getChildren().addAll(
+        liveRow.getChildren().addAll(
                 new Label("LIVE ENGINE:"),
                 btnLivePlayPause, btnLiveStop,
-                new Label("Traffic Rate:"), sliderLiveRate, lblLiveRate,
-                spacer2,
+                new Label("Rate:"), sliderLiveRate, lblLiveRate,
+                spacerLive,
                 lblLiveMetrics
         );
 
-        container.getChildren().addAll(row1, row2);
+        // Row 3: Instant Post-Simulation Results HUD
+        resultsHud.setAlignment(Pos.CENTER_LEFT);
+        resultsHud.getStyleClass().add("hud-bar");
+
+        Label hudTitle = new Label("LATEST BENCHMARK HUD:");
+        hudTitle.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #166534;");
+
+        lblHudMetrics.setStyle("-fx-font-family: 'DejaVu Sans Mono', monospace; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #15803d;");
+        lblHudMetrics.setText("Select volume above (up to 1,000,000 requests) and click 'Run Benchmark Batch'.");
+
+        btnViewTelemetry.getStyleClass().add("button-primary");
+        btnViewTelemetry.setStyle("-fx-font-size: 11px; -fx-padding: 3 10 3 10;");
+        btnViewTelemetry.setOnAction(e -> {
+            if (tabNavigator != null) {
+                tabNavigator.accept(2); // Index 2 is Tab 3: Telemetry & Analytics
+            }
+        });
+
+        Region spacerHud = new Region();
+        HBox.setHgrow(spacerHud, Priority.ALWAYS);
+
+        resultsHud.getChildren().addAll(hudTitle, lblHudMetrics, spacerHud, btnViewTelemetry);
+
+        container.getChildren().addAll(workflowRow, liveRow, resultsHud);
         return container;
     }
 
@@ -396,32 +478,64 @@ public class TopologyCanvasView extends BorderPane {
     }
 
     private VBox createRightInspector() {
-        VBox inspector = new VBox(10);
-        inspector.setPadding(new Insets(12));
-        inspector.setPrefWidth(250);
+        VBox inspector = new VBox(8);
+        inspector.setPadding(new Insets(10));
+        inspector.setPrefWidth(260);
         inspector.setStyle("-fx-background-color: #f8fafc; -fx-border-color: #b8cddc; -fx-border-width: 0 0 0 1;");
 
-        inspectorTitle.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 13px; -fx-text-fill: #005a9c; -fx-font-weight: bold;");
+        inspectorTitle.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 12px; -fx-text-fill: #005a9c; -fx-font-weight: bold;");
 
-        propList.getChildren().addAll(
+        // Card 1: Device Identity & Location
+        VBox cardIdentity = new VBox(4);
+        cardIdentity.setStyle("-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-padding: 8; -fx-background-radius: 3;");
+        Label lblIdHeader = new Label("DEVICE IDENTITY & LOCATION");
+        lblIdHeader.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #005a9c; -fx-padding: 0 0 4 0; -fx-border-color: #e2e8f0; -fx-border-width: 0 0 1 0;");
+        cardIdentity.getChildren().addAll(
+                lblIdHeader,
                 makePropertyRow("ID:", inspectorIdVal),
                 makePropertyRow("Name:", inspectorNameVal),
                 makePropertyRow("Type:", inspectorTypeVal),
                 makePropertyRow("Location:", inspectorRegionVal),
-                makePropertyRow("IP Address:", inspectorIpVal),
+                makePropertyRow("IP Address:", inspectorIpVal)
+        );
+
+        // Card 2: Hardware Capacity
+        VBox cardHardware = new VBox(4);
+        cardHardware.setStyle("-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-padding: 8; -fx-background-radius: 3;");
+        Label lblHwHeader = new Label("HARDWARE SPECIFICATIONS");
+        lblHwHeader.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #005a9c; -fx-padding: 0 0 4 0; -fx-border-color: #e2e8f0; -fx-border-width: 0 0 1 0;");
+        cardHardware.getChildren().addAll(
+                lblHwHeader,
                 makePropertyRow("vCPU Cores:", inspectorCoresVal),
                 makePropertyRow("Clock Speed:", inspectorClockVal),
                 makePropertyRow("RAM Size:", inspectorRamVal),
-                makePropertyRow("Queue Limit:", inspectorQueueVal),
-                makePropertyRow("Operational State:", inspectorStatusVal),
-                makePropertyRow("Completed Reqs:", inspectorCompletedVal),
-                makePropertyRow("Dropped Reqs:", inspectorDroppedVal)
+                makePropertyRow("Queue Limit:", inspectorQueueVal)
         );
 
-        Label loadLabel = new Label("Real Core Utilization Load:");
-        loadLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #495057; -fx-font-weight: bold;");
+        // Card 3: Telemetry & Status
+        VBox cardTelemetry = new VBox(4);
+        cardTelemetry.setStyle("-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-padding: 8; -fx-background-radius: 3;");
+        Label lblTelHeader = new Label("OPERATIONAL TELEMETRY");
+        lblTelHeader.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #005a9c; -fx-padding: 0 0 4 0; -fx-border-color: #e2e8f0; -fx-border-width: 0 0 1 0;");
+
+        Label loadLabel = new Label("Core Utilization Load:");
+        loadLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #475569; -fx-font-weight: bold;");
         inspectorLoadBar.setMaxWidth(Double.MAX_VALUE);
         inspectorLoadBar.getStyleClass().add("hardware-bar");
+
+        cardTelemetry.getChildren().addAll(
+                lblTelHeader,
+                makePropertyRow("State:", inspectorStatusVal),
+                makePropertyRow("Completed:", inspectorCompletedVal),
+                makePropertyRow("Dropped:", inspectorDroppedVal),
+                loadLabel, inspectorLoadBar
+        );
+
+        // Card 4: Device Lifecycle Actions
+        VBox cardActions = new VBox(6);
+        cardActions.setStyle("-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-padding: 8; -fx-background-radius: 3;");
+        Label lblActHeader = new Label("DEVICE LIFECYCLE ACTIONS");
+        lblActHeader.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #005a9c; -fx-padding: 0 0 4 0; -fx-border-color: #e2e8f0; -fx-border-width: 0 0 1 0;");
 
         btnConfigureSelected.setMaxWidth(Double.MAX_VALUE);
         btnConfigureSelected.getStyleClass().add("button-primary");
@@ -433,7 +547,6 @@ public class TopologyCanvasView extends BorderPane {
             }
         });
 
-        // Quick state change buttons
         btnStartNode.getStyleClass().add("button-success");
         btnStartNode.setOnAction(e -> {
             if (selectedNode != null) {
@@ -467,18 +580,26 @@ public class TopologyCanvasView extends BorderPane {
         btnDeleteSelected.getStyleClass().add("button-danger");
         btnDeleteSelected.setOnAction(e -> deleteSelected());
 
+        nodeStateButtons.getChildren().clear();
         nodeStateButtons.getChildren().addAll(btnStartNode, btnDrainNode, btnStopNode);
+        nodeStateButtons.setAlignment(Pos.CENTER);
 
-        inspector.getChildren().addAll(
-                inspectorTitle, new Separator(),
-                propList, new Separator(),
-                loadLabel, inspectorLoadBar, new Separator(),
+        cardActions.getChildren().addAll(
+                lblActHeader,
                 btnConfigureSelected,
                 new Label("Quick State Action:"),
                 nodeStateButtons,
-                new Separator(),
                 btnDeleteSelected
         );
+
+        ScrollPane scrollInspector = new ScrollPane();
+        scrollInspector.setFitToWidth(true);
+        scrollInspector.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+        VBox scrollContent = new VBox(8, inspectorTitle, cardIdentity, cardHardware, cardTelemetry, cardActions);
+        scrollInspector.setContent(scrollContent);
+        VBox.setVgrow(scrollInspector, Priority.ALWAYS);
+
+        inspector.getChildren().add(scrollInspector);
         return inspector;
     }
 
@@ -883,6 +1004,22 @@ public class TopologyCanvasView extends BorderPane {
     }
 
     private void setupMouseInteractions() {
+        canvas.setFocusTraversable(true);
+        canvas.setOnKeyPressed(e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ESCAPE) {
+                if (isConnectingLink) {
+                    isConnectingLink = false;
+                    connectSourceNode = null;
+                    btnCableTool.setSelected(false);
+                    btnCableTool.setText("Cable Connect Tool");
+                    canvas.setCursor(Cursor.DEFAULT);
+                    render();
+                    log("[CABLE TOOL] Cancelled cable connect mode.");
+                }
+                hideActiveContextMenu();
+            }
+        });
+
         canvas.setOnMouseMoved(e -> {
             currentMouseX = e.getX();
             currentMouseY = e.getY();
@@ -892,6 +1029,7 @@ public class TopologyCanvasView extends BorderPane {
         });
 
         canvas.setOnMousePressed(e -> {
+            canvas.requestFocus();
             hideActiveContextMenu();
 
             if (e.getButton() == MouseButton.SECONDARY) {
@@ -1317,12 +1455,20 @@ public class TopologyCanvasView extends BorderPane {
         int reqCount;
         try {
             reqCount = Integer.parseInt(tfRequestCount.getText().trim());
-            if (reqCount < 10 || reqCount > 50000) {
-                new Alert(Alert.AlertType.WARNING, "Requests must be between 10 and 50,000.").showAndWait();
+            if (reqCount < 1 || reqCount > 1_000_000) {
+                Alert warn = new Alert(Alert.AlertType.WARNING, "Requests must be between 1 and 1,000,000.");
+                if (getScene() != null && getScene().getWindow() != null) {
+                    warn.initOwner(getScene().getWindow());
+                }
+                warn.show();
                 return;
             }
         } catch (NumberFormatException e) {
-            new Alert(Alert.AlertType.WARNING, "Request count must be an integer.").showAndWait();
+            Alert warn = new Alert(Alert.AlertType.WARNING, "Request count must be an integer (e.g. 100000).");
+            if (getScene() != null && getScene().getWindow() != null) {
+                warn.initOwner(getScene().getWindow());
+            }
+            warn.show();
             return;
         }
 
@@ -1341,7 +1487,11 @@ public class TopologyCanvasView extends BorderPane {
         }
 
         if (fleet.isEmpty()) {
-            new Alert(Alert.AlertType.WARNING, "No ACTIVE server nodes found on canvas! Start or configure at least one server.").showAndWait();
+            Alert warn = new Alert(Alert.AlertType.WARNING, "No ACTIVE server nodes found on canvas! Start or configure at least one server.");
+            if (getScene() != null && getScene().getWindow() != null) {
+                warn.initOwner(getScene().getWindow());
+            }
+            warn.show();
             return;
         }
 
@@ -1432,6 +1582,15 @@ public class TopologyCanvasView extends BorderPane {
                     stats.algorithmName, stats.totalSubmitted, stats.totalCompleted,
                     stats.totalDroppedRam + stats.totalDroppedQueue + stats.totalDroppedTimeout,
                     stats.throughputReqPerSec, stats.p50Latency * 1000.0, stats.p99Latency * 1000.0));
+
+            // Update Post-Simulation Results HUD bar
+            lblHudMetrics.setText(String.format(
+                    "Algo: %s | Reqs: %,d | Completed: %,d (%.1f%%) | Drops: %,d | Throughput: %,.1f req/s | P50: %.2f ms | P99: %.2f ms",
+                    stats.algorithmName, stats.totalSubmitted, stats.totalCompleted,
+                    (stats.totalCompleted * 100.0 / stats.totalSubmitted),
+                    stats.totalDroppedRam + stats.totalDroppedQueue + stats.totalDroppedTimeout,
+                    stats.throughputReqPerSec, stats.p50Latency * 1000.0, stats.p99Latency * 1000.0
+            ));
 
             if (onSimulationCompleteCallback != null) {
                 onSimulationCompleteCallback.accept(stats);
@@ -1774,6 +1933,27 @@ public class TopologyCanvasView extends BorderPane {
             gc.fillRect(bx + bw - 3, by - 3, 6, 6);
             gc.fillRect(bx - 3, by + bh - 3, 6, 6);
             gc.fillRect(bx + bw - 3, by + bh - 3, 6, 6);
+        }
+
+        // 7. Floating Guidance Banner for Cable Connect Mode
+        if (isConnectingLink) {
+            double bannerW = Math.min(680, w - 40);
+            double bannerH = 28;
+            double bannerX = (w - bannerW) / 2.0;
+            double bannerY = 10;
+
+            gc.setFill(Color.web("#fffbeb"));
+            gc.fillRect(bannerX, bannerY, bannerW, bannerH);
+            gc.setStroke(Color.web("#d97706"));
+            gc.setLineWidth(1.5);
+            gc.strokeRect(bannerX, bannerY, bannerW, bannerH);
+
+            gc.setFill(Color.web("#92400e"));
+            gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", javafx.scene.text.FontWeight.BOLD, 10));
+            String guideText = (connectSourceNode == null)
+                    ? "[CABLE CONNECT ACTIVE] Step 1: Click source device (Client or Load Balancer). Press ESC to cancel."
+                    : "[CABLE CONNECT ACTIVE] Step 2: Source [" + connectSourceNode.getName() + "] selected -> Click target device to connect. Press ESC to cancel.";
+            gc.fillText(guideText, bannerX + 14, bannerY + 18);
         }
     }
 
