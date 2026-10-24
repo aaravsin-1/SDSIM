@@ -21,11 +21,19 @@ public class GeoProximityAlgorithm implements LoadBalancingAlgorithm {
         Location clientLoc = request.clientLocation != null ? request.clientLocation : Location.MUMBAI;
         Server closestHealthy = null;
         double minLatency = Double.MAX_VALUE;
+        int minLoad = Integer.MAX_VALUE;
 
         for (Server s : servers) {
+            if (!s.canAccept(request)) continue;
             double latency = clientLoc.propagationDelaySeconds(s.L);
-            if (s.canAccept(request) && latency < minLatency) {
+            int load = s.activeCount() + s.backlog() + s.inFlightRequests;
+
+            if (latency < minLatency - 1e-6) {
                 minLatency = latency;
+                minLoad = load;
+                closestHealthy = s;
+            } else if (Math.abs(latency - minLatency) <= 1e-6 && load < minLoad) {
+                minLoad = load;
                 closestHealthy = s;
             }
         }
@@ -33,10 +41,17 @@ public class GeoProximityAlgorithm implements LoadBalancingAlgorithm {
         // Fallback to absolute closest if all are congested
         if (closestHealthy == null) {
             closestHealthy = servers.get(0);
+            minLatency = Double.MAX_VALUE;
+            minLoad = Integer.MAX_VALUE;
             for (Server s : servers) {
                 double latency = clientLoc.propagationDelaySeconds(s.L);
-                if (latency < minLatency) {
+                int load = s.activeCount() + s.backlog() + s.inFlightRequests;
+                if (latency < minLatency - 1e-6) {
                     minLatency = latency;
+                    minLoad = load;
+                    closestHealthy = s;
+                } else if (Math.abs(latency - minLatency) <= 1e-6 && load < minLoad) {
+                    minLoad = load;
                     closestHealthy = s;
                 }
             }

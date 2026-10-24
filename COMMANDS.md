@@ -14,6 +14,7 @@ Complete reference handbook containing all commands to compile, test, benchmark,
 | **Run Unit Tests (43 tests)** | `java -cp "bin:lib/*:lib/javafx/*" submission.UnitTests` |
 | **Run Interactive CLI Menu** | `java -cp "bin:lib/*:lib/javafx/*" submission.Main` |
 | **Run SOTA Algorithm Experiment** | `java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.SotaAlgorithmsExperiment` |
+| **Run Enterprise Capacity Planner** | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.EnterpriseCapacityPlanner` |
 | **Run AWS Hyperscale 1M req/s Benchmark** | `java -cp "bin:lib/*:lib/javafx/*" submission.AwsHyperScaleBenchmark` |
 | **Clean Build Artifacts** | `rm -rf bin/*` |
 
@@ -191,6 +192,12 @@ java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.
 Directly measures physical multi-threaded execution on your host CPU, simulated discrete-event cluster throughput across nominal and peak saturation regimes, and compares with industry cloud production standards:
 ```bash
 java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.WorkloadRealityBenchmark
+```
+
+### Example 10: Enterprise Capacity Planner & Architectural Decision Simulator
+Simulates how an enterprise infrastructure/SRE team sizes and stress-tests candidate cloud architectures for 50,000 concurrent active users. Evaluates Centralized Monolith, Centralized Micro-Fleet, and Multi-Region Geo-Distributed Fleet under nominal (14,285 req/s) and peak surge (20,000 req/s) regimes with AWS EC2 cost analysis, SLA scorecards, and automated CTO recommendation:
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.EnterpriseCapacityPlanner
 ```
 
 ---
