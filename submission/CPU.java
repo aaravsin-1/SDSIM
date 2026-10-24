@@ -22,6 +22,10 @@ public class CPU {
 
     /**
      * Calculates the time duration (in seconds) required to process work complexity.
+     * Dimensional Analysis:
+     *   complexity: Megacycles (10^6 clock cycles)
+     *   clockspeed: MHz (10^6 cycles per second)
+     *   Duration = (complexity * 10^6 cycles) / (clockspeed * 10^6 cycles/s) = complexity / clockspeed seconds.
      */
     public double calculateDuration(double complexity) {
         if (complexity <= 0) return 0.0001;

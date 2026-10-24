@@ -26,19 +26,22 @@ public enum AwsInstanceType {
     HPC6ID_32XLARGE("hpc6id.32xlarge", 64, 1048576.0, 3800.0);
 
     public final String apiName;
-    public final int vCpuCores;
+    public final int vCpuCores;       // Hardware execution threads (AWS vCPUs)
+    public final int physicalCores;   // Physical CPU cores (1 physical core = 2 SMT vCPUs)
     public final double ramMb;
     public final double clockSpeedMhz;
 
     AwsInstanceType(String apiName, int vCpuCores, double ramMb, double clockSpeedMhz) {
         this.apiName = apiName;
         this.vCpuCores = vCpuCores;
+        this.physicalCores = Math.max(1, vCpuCores / 2);
         this.ramMb = ramMb;
         this.clockSpeedMhz = clockSpeedMhz;
     }
 
     /**
      * Converts this EC2 instance type into a new Specs hardware object.
+     * Maps each vCPU to a concurrent execution slot in the CPU core model.
      */
     public Specs toSpecs() {
         return Specs.standard(this.ramMb, this.clockSpeedMhz, this.vCpuCores);
@@ -46,7 +49,7 @@ public enum AwsInstanceType {
 
     @Override
     public String toString() {
-        return String.format("%s (%d vCPUs, %.0f MB RAM, %.1f GHz)",
-                apiName, vCpuCores, ramMb, clockSpeedMhz / 1000.0);
+        return String.format("%s (%d vCPUs / %d physical cores, %.0f MB RAM, %.1f GHz)",
+                apiName, vCpuCores, physicalCores, ramMb, clockSpeedMhz / 1000.0);
     }
 }

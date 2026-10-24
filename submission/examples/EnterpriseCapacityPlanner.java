@@ -108,46 +108,50 @@ public class EnterpriseCapacityPlanner {
         System.out.println("\n[STEP 1] USER TRAFFIC DEMAND & SIZING SPECIFICATIONS");
         System.out.println("--------------------------------------------------------------------------------------------------------------------");
         System.out.printf("  Target Concurrent Active Users : %,d concurrent sessions%n", TARGET_CONCURRENT_USERS);
-        System.out.printf("  User Interaction Cadence       : 1 request every %.1f seconds (Think Time)%n", USER_THINK_TIME_SECONDS);
+        System.out.printf("  User Interaction Cadence       : 1 request every %.1f seconds (Think Time Z)%n", USER_THINK_TIME_SECONDS);
+        System.out.println("  Traffic Model Formulation      : Closed User Model: X = N / (Z + R) -> ~14,285 req/s when R << Z");
+        System.out.println("                                   Open Poisson Ingress: Exponential inter-arrivals with rate lambda = 14,285 req/s");
         System.out.printf("  Sustained Ingress Workload     : %,.0f requests/second (Nominal Load)%n", SUSTAINED_INGRESS_RPS);
         System.out.printf("  Surge Capacity Target          : %,.0f requests/second (+40%% Peak Flash-Crowd Buffer)%n", PEAK_SURGE_RPS);
+        System.out.println("  Workload Complexity Units      : Mean 14.0 Megacycles (14M cycles at 3.5 GHz = 4.0 ms base CPU execution)");
         System.out.println("  Global User Distribution       : 50% APAC (Mumbai), 25% Europe (Frankfurt), 25% Americas (US-West)");
         System.out.printf("  Production SLA Constraints     : P95 <= %.0f ms, P99 <= %.0f ms, Availability >= %.1f%%%n",
                 SLA_TARGET_P95_MS, SLA_TARGET_P99_MS, SLA_MIN_PASS_RATE);
 
         // ------------------------------------------------------------------------------------
-        // STEP 2: FORMULATING 3 CANDIDATE ARCHITECTURES (EQUAL 256 vCPU / 512 GB RAM BUDGET)
+        // STEP 2: FORMULATING 3 CANDIDATE ARCHITECTURES (EQUAL 256 vCPU / 128 PHYSICAL CORE BUDGET)
         // ------------------------------------------------------------------------------------
         System.out.println("\n[STEP 2] PROVISIONING 3 CANDIDATE ARCHITECTURAL DESIGNS (IDENTICAL COMPUTE BUDGET)");
+        System.out.println("  Hardware Budget: 256 vCPUs (128 Physical SMT Hyperthreaded Cores) | 512 GB RAM | Intel Xeon 8375C @ 3.5 GHz");
         System.out.println("--------------------------------------------------------------------------------------------------------------------");
 
-        // Architecture 1: Centralized Monolith (4 giant 64-core nodes in Mumbai)
+        // Architecture 1: Centralized Monolith (4 giant 64-vCPU nodes in Mumbai)
         ArrayList<Server> fleetA = new ArrayList<>();
         for (int i = 1; i <= 4; i++) {
             fleetA.add(new Server("monolith-mum-" + i, Location.MUMBAI, AwsInstanceType.C6I_16XLARGE.toSpecs(), 10000));
         }
         ArchitectureProfile archA = new ArchitectureProfile(
                 "Arch A: Central Monolith",
-                "4x 64-core c6i.16xlarge (Mumbai Central)",
+                "4x 64-vCPU / 32 physical cores c6i.16xlarge (Mumbai Central)",
                 fleetA,
                 4 * 2188.0, // $8,752/mo
                 new LeastConnectionsAlgorithm()
         );
 
-        // Architecture 2: Centralized Scale-Out Micro-Fleet (32 medium 8-core nodes in Mumbai)
+        // Architecture 2: Centralized Scale-Out Micro-Fleet (32 medium 8-vCPU nodes in Mumbai)
         ArrayList<Server> fleetB = new ArrayList<>();
         for (int i = 1; i <= 32; i++) {
             fleetB.add(new Server("micro-mum-" + i, Location.MUMBAI, AwsInstanceType.C6I_2XLARGE.toSpecs(), 2500));
         }
         ArchitectureProfile archB = new ArchitectureProfile(
                 "Arch B: Central Micro-Fleet",
-                "32x 8-core c6i.2xlarge (Mumbai Scale-Out)",
+                "32x 8-vCPU / 4 physical cores c6i.2xlarge (Mumbai Scale-Out)",
                 fleetB,
                 32 * 245.0, // $7,840/mo
                 new LeastConnectionsAlgorithm()
         );
 
-        // Architecture 3: Multi-Region Geo-Distributed Edge Fleet (16x 16-core nodes placed near users)
+        // Architecture 3: Multi-Region Geo-Distributed Edge Fleet (16x 16-vCPU nodes placed near users)
         ArrayList<Server> fleetC = new ArrayList<>();
         // 8 nodes in Mumbai (serving 50% APAC traffic)
         for (int i = 1; i <= 8; i++) {
@@ -163,7 +167,7 @@ public class EnterpriseCapacityPlanner {
         }
         ArchitectureProfile archC = new ArchitectureProfile(
                 "Arch C: Geo-Distributed Fleet",
-                "16x 16-core c6i.4xlarge (8x Mumbai, 4x Frankfurt, 4x US-West)",
+                "16x 16-vCPU / 8 physical cores c6i.4xlarge (8x Mumbai, 4x Frankfurt, 4x US-West)",
                 fleetC,
                 16 * 490.0, // $7,840/mo
                 new GeoProximityAlgorithm()
@@ -172,8 +176,8 @@ public class EnterpriseCapacityPlanner {
         List<ArchitectureProfile> candidateArchitectures = List.of(archA, archB, archC);
 
         for (ArchitectureProfile ap : candidateArchitectures) {
-            System.out.printf("  * %-30s | Specs: %3d vCPUs, %5.0f GB RAM | Nodes: %2d | Cloud Cost: $%,.0f/month%n",
-                    ap.name, ap.getTotalCores(), ap.getTotalRamGb(), ap.fleet.size(), ap.monthlyCostUsd);
+            System.out.printf("  * %-30s | Specs: %3d vCPUs (%2d physical), %5.0f GB RAM | Nodes: %2d | Cloud Cost: $%,.0f/month%n",
+                    ap.name, ap.getTotalCores(), ap.getTotalCores() / 2, ap.getTotalRamGb(), ap.fleet.size(), ap.monthlyCostUsd);
         }
 
         // ------------------------------------------------------------------------------------
@@ -265,14 +269,18 @@ public class EnterpriseCapacityPlanner {
 
         LoadBalancer lb = new LoadBalancer(freshFleet, arch.algorithm);
 
-        // Generate realistic user requests arriving according to the global geographic mix
+        // Generate realistic user requests arriving via a stochastic Poisson process with workload variability
         ArrayList<Request> requests = new ArrayList<>(totalReqs);
-        double interval = 1.0 / targetRps;
-        Work webWork = new Work(32.0, 14.0); // 32 MB memory footprint, 14 compute cycles (4.0 ms on 3.5 GHz Xeon)
+        Random rng = new Random(42 + (long) targetRps); // Deterministic seed for reproducible cross-architecture comparison
+        double currentTime = 0.0;
 
         for (int i = 0; i < totalReqs; i++) {
-            double arrivalTime = i * interval;
-            double p = (i % 100) / 100.0;
+            // Memoryless Poisson arrival interval: delta_t = -ln(U) / lambda
+            double u = Math.max(1e-7, rng.nextDouble());
+            double deltaT = -Math.log(u) / targetRps;
+            currentTime += deltaT;
+
+            double p = rng.nextDouble();
             Location userLoc;
             if (p < RATIO_APAC_INDIA) {
                 userLoc = Location.MUMBAI;
@@ -281,7 +289,13 @@ public class EnterpriseCapacityPlanner {
             } else {
                 userLoc = Location.US_WEST;
             }
-            requests.add(new Request("user-req-" + i, webWork, new Time(arrivalTime), userLoc));
+
+            // Workload variability: Normal distribution around 14.0 Megacycles (std dev = 2.0, range [8, 22] M cycles)
+            double comp = Math.max(8.0, Math.min(22.0, 14.0 + (rng.nextGaussian() * 2.0)));
+            double ram = Math.max(16.0, Math.min(48.0, 32.0 + (rng.nextGaussian() * 4.0)));
+            Work reqWork = new Work(ram, comp);
+
+            requests.add(new Request("user-req-" + i, reqWork, new Time(currentTime), userLoc));
         }
 
         Simulation sim = new Simulation(lb, requests);

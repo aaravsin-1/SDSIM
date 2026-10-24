@@ -62,8 +62,8 @@ public class WorkloadRealityBenchmark {
         } catch (Exception ignored) {}
     }
 
-    // --- Workload 4: Heavy AI / Matrix Attention Head (128x128 Dot Product + Softmax) ---
-    private static void executePhysicalAiInference() {
+    // --- Workload 4: Dense Linear Algebra / Attention Projection Kernel (128x128 Single-Precision Float GEMM + Softmax, ~4.2 MFLOPs) ---
+    private static void executePhysicalAttentionProjectionKernel() {
         int dim = 128;
         float[] query = new float[dim * dim];
         float[] key = new float[dim * dim];
@@ -148,13 +148,13 @@ public class WorkloadRealityBenchmark {
         double realCompRps = compReqs / compSec;
         double realCompLatMs = (compSec * 1000.0) / compReqs;
 
-        // 4. Physical AI / Matrix Inference
+        // 4. Physical Dense Linear Algebra (128x128 GEMM)
         int aiReqs = 1_000;
         long t3 = System.nanoTime();
         List<Future<?>> fAi = new ArrayList<>();
         for (int i = 0; i < testThreads; i++) {
             fAi.add(pool.submit(() -> {
-                for (int k = 0; k < aiReqs / testThreads; k++) executePhysicalAiInference();
+                for (int k = 0; k < aiReqs / testThreads; k++) executePhysicalAttentionProjectionKernel();
             }));
         }
         for (Future<?> f : fAi) f.get();
@@ -164,10 +164,10 @@ public class WorkloadRealityBenchmark {
 
         pool.shutdown();
 
-        System.out.printf("  [REAL 1] Lightweight Microservice : %,12.1f ops/sec | Compute Time: %7.4f ms/req%n", realMicroRps, realMicroLatMs);
-        System.out.printf("  [REAL 2] Standard Web App (CRUD)   : %,12.1f ops/sec | Compute Time: %7.4f ms/req%n", realWebRps, realWebLatMs);
-        System.out.printf("  [REAL 3] Heavy Compute Batch       : %,12.1f ops/sec | Compute Time: %7.4f ms/req%n", realCompRps, realCompLatMs);
-        System.out.printf("  [REAL 4] Heavy AI / LLM Matrix     : %,12.1f ops/sec | Compute Time: %7.4f ms/req%n%n", realAiRps, realAiLatMs);
+        System.out.printf("  [REAL 1] Lightweight Microservice     : %,12.1f ops/sec | Compute Time: %7.4f ms/req%n", realMicroRps, realMicroLatMs);
+        System.out.printf("  [REAL 2] Standard Web App (CRUD)       : %,12.1f ops/sec | Compute Time: %7.4f ms/req%n", realWebRps, realWebLatMs);
+        System.out.printf("  [REAL 3] Heavy Compute Batch           : %,12.1f ops/sec | Compute Time: %7.4f ms/req%n", realCompRps, realCompLatMs);
+        System.out.printf("  [REAL 4] Dense Matrix Kernel (128x128) : %,12.1f ops/sec | Compute Time: %7.4f ms/req%n%n", realAiRps, realAiLatMs);
 
         // ------------------------------------------------------------------------------------
         // PHASE 2: EXECUTING EQUIVALENT DISCRETE EVENT SIMULATIONS IN JPLB
@@ -187,7 +187,7 @@ public class WorkloadRealityBenchmark {
         SimStats simCompNominal = runSimulationTrial(8, 3500.0, 32.0, 500.0, 1024.0, 35.0, 1_000);
         SimStats simCompPeak = runSimulationTrial(8, 3500.0, 32.0, 500.0, 1024.0, 80.0, 2_000);
 
-        // 4. AI Inference: Complexity=2000, RAM=4096MB
+        // 4. Dense Linear Algebra Kernel: Complexity=2000, RAM=4096MB
         SimStats simAiNominal = runSimulationTrial(8, 3500.0, 32.0, 2000.0, 4096.0, 8.0, 200);
         SimStats simAiPeak = runSimulationTrial(8, 3500.0, 32.0, 2000.0, 4096.0, 20.0, 500);
 
@@ -198,7 +198,7 @@ public class WorkloadRealityBenchmark {
                 simWebNominal.throughputRps, simWebNominal.p50Ms, simWebNominal.p99Ms, simWebNominal.avgCpu);
         System.out.printf("      - Heavy Compute   (35 r/s) : Throughput: %,7.1f r/s | P50: %5.2f ms | P99: %5.2f ms | Core Util: %4.1f%%%n",
                 simCompNominal.throughputRps, simCompNominal.p50Ms, simCompNominal.p99Ms, simCompNominal.avgCpu);
-        System.out.printf("      - AI Inference     (8 r/s) : Throughput: %,7.1f r/s | P50: %5.2f ms | P99: %5.2f ms | Core Util: %4.1f%%%n%n",
+        System.out.printf("      - Dense Matrix     (8 r/s) : Throughput: %,7.1f r/s | P50: %5.2f ms | P99: %5.2f ms | Core Util: %4.1f%%%n%n",
                 simAiNominal.throughputRps, simAiNominal.p50Ms, simAiNominal.p99Ms, simAiNominal.avgCpu);
 
         System.out.println("  [B] SATURATION REGIME (Hard Physical Saturated Ceiling of 8 Cores):");
@@ -208,7 +208,7 @@ public class WorkloadRealityBenchmark {
                 simWebPeak.throughputRps, 100.0 / 3.5, simWebPeak.avgCpu);
         System.out.printf("      - Heavy Compute  Ceiling   : %,7.1f req/s | Processing Base: %5.2f ms | Saturated Core Util: %4.1f%%%n",
                 simCompPeak.throughputRps, 500.0 / 3.5, simCompPeak.avgCpu);
-        System.out.printf("      - AI Inference   Ceiling   : %,7.1f req/s | Processing Base: %5.2f ms | Saturated Core Util: %4.1f%%%n%n",
+        System.out.printf("      - Dense Matrix   Ceiling   : %,7.1f req/s | Processing Base: %5.2f ms | Saturated Core Util: %4.1f%%%n%n",
                 simAiPeak.throughputRps, 2000.0 / 3.5, simAiPeak.avgCpu);
 
         // ------------------------------------------------------------------------------------
@@ -242,7 +242,7 @@ public class WorkloadRealityBenchmark {
                 "20 - 80 req/s",
                 "REALISTIC MATCH");
 
-        printComparisonRow("Heavy AI / LLM Matrix",
+        printComparisonRow("Dense Linear Algebra",
                 String.format("%,.0f ops/s", realAiRps),
                 String.format("%,.0f r/s (%4.1fms)", simAiNominal.throughputRps, simAiNominal.p50Ms),
                 String.format("%,.0f req/s", simAiPeak.throughputRps),
@@ -258,17 +258,20 @@ public class WorkloadRealityBenchmark {
                 simWebPeak.throughputRps, 100.0 / 3.5);
         System.out.println("    - Corroboration: Matches actual production cloud architecture sizing with zero artificial inflation.\n");
 
-        System.out.println(" 2. AI / LLM Inference Reality Alignment:");
-        System.out.printf("    - In reality, quantized LLM / matrix inference on CPU produces 10 - 25 req/s (300 - 800 ms latency).%n");
-        System.out.printf("    - On real host hardware, matrix dot-products measured %.3f ms in memory.%n", realAiLatMs);
-        System.out.printf("    - In JPLB simulation, AI inference models %,.0f req/s ceiling with %.2f ms base compute and 4GB RAM per worker.%n",
+        System.out.println(" 2. Dense Linear Algebra Kernel vs. Full LLM Inference Reality Check:");
+        System.out.printf("    - Important distinction: A 128x128 single-precision float GEMM represents a single dense matrix multiplication%n");
+        System.out.println("      micro-kernel (e.g. one attention projection slice, ~4.2 MFLOPs), not full end-to-end LLM inference.");
+        System.out.println("    - Full production LLM inference (e.g. 7B/8B parameter models) executes billions of FLOPs per token across 32 transformer");
+        System.out.println("      layers with auto-regressive token decoding and heavy memory-bandwidth streaming, requiring GPU accelerators");
+        System.out.printf("      or yielding 10-25 tokens/s on high-end server CPUs. On host hardware, this GEMM slice measured %.3f ms.%n", realAiLatMs);
+        System.out.printf("    - In JPLB simulation, this kernel models %,.0f req/s ceiling with %.2f ms base compute and 4GB RAM per worker.%n",
                 simAiPeak.throughputRps, 2000.0 / 3.5);
         System.out.println("    - Corroboration: Memory exhaustion and compute bottlenecks trigger at realistic physical thresholds.\n");
 
         System.out.println(" 3. Queuing & P99 Tail Latency Physics:");
         System.out.printf("    - Under nominal load, P50 is %.2f ms and P99 is %.2f ms (uncongested).%n", simWebNominal.p50Ms, simWebNominal.p99Ms);
         System.out.printf("    - Under saturation, queue wait explodes by over 200x, reproducing the classic M/M/c hockey-stick tail curve.%n");
-        System.out.println("====================================================================================================================\n");
+        System.out.println("====================================================================================================================");
     }
 
     private static void printComparisonRow(String name, String host, String simSteady, String simPeak, String prod, String status) {
