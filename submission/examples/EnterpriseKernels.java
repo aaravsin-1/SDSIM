@@ -6,18 +6,21 @@ import java.util.Arrays;
 /**
  * Enterprise Workload and Microbenchmark Compute Kernels.
  *
- * Implements OpenJDK JMH-compliant benchmarking principles:
- * 1. Dedicated Blackhole consumer sink to prevent dead-code elimination.
- * 2. Multi-iteration warmup to ensure HotSpot C1/C2 tiered JIT compilation.
+ * Implements a JMH-inspired custom benchmarking harness:
+ * 1. Dedicated volatile Blackhole consumer sink to mitigate compiler dead-code elimination.
+ * 2. Multi-iteration pre-warmup to drive HotSpot C1/C2 tiered JIT compilation beyond invocation thresholds.
  * 3. Clear distinction between Microbenchmarks (sub-millisecond DES core validation)
  *    and Enterprise Workloads (millisecond-scale production simulation).
+ *
+ * Note: This is an in-process custom harness inspired by JMH design patterns, not an execution
+ * of the standalone OpenJDK JMH maven/gradle harness tool with forked JVM processes.
  */
 public class EnterpriseKernels {
 
     /**
-     * Replicates OpenJDK JMH Blackhole (org.openjdk.jmh.infra.Blackhole).
+     * In-process Blackhole implementation inspired by OpenJDK JMH (org.openjdk.jmh.infra.Blackhole).
      * Volatile fields force JVM escape analysis to assume results are consumed externally,
-     * preventing dead-code elimination and loop hoisting.
+     * mitigating dead-code elimination and loop hoisting without requiring external JMH dependencies.
      */
     public static final class Blackhole {
         public volatile int sinkInt;
