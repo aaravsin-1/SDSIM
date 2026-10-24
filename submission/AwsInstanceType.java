@@ -44,7 +44,8 @@ public enum AwsInstanceType {
      * Maps each vCPU to a concurrent execution slot in the CPU core model.
      */
     public Specs toSpecs() {
-        return Specs.standard(this.ramMb, this.clockSpeedMhz, this.vCpuCores);
+        return new Specs(new RAM(this.ramMb),
+                new CPU(this.clockSpeedMhz, this.vCpuCores, this.physicalCores, CpuArchitectureProfile.INTEL_ICELAKE_PROJECTED));
     }
 
     @Override

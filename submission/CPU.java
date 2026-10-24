@@ -10,6 +10,22 @@ public class CPU {
 
     public final int physicalCores;
     public final double smtAggregateScalingGain; // Expected multi-core throughput gain from SMT (e.g. 1.30 = +30% aggregate throughput)
+    public final CpuArchitectureProfile architectureProfile;
+
+    public CPU(double clockspeed, int cores, int physicalCores, CpuArchitectureProfile profile) {
+        if (cores <= 0) {
+            throw new IllegalArgumentException("CPU must have at least 1 core, got: " + cores);
+        }
+        if (clockspeed <= 0) {
+            throw new IllegalArgumentException("Clock speed must be positive, got: " + clockspeed);
+        }
+        this.clockspeed = clockspeed;
+        this.cores = cores;
+        this.physicalCores = physicalCores > 0 ? physicalCores : Math.max(1, cores / 2);
+        this.architectureProfile = profile != null ? profile : CpuArchitectureProfile.INTEL_ICELAKE_PROJECTED;
+        this.smtAggregateScalingGain = this.architectureProfile.smtAggregateScalingGain;
+        this.activeCores = 0;
+    }
 
     public CPU(double clockspeed, int cores, int physicalCores, double smtAggregateScalingGain) {
         if (cores <= 0) {
@@ -22,6 +38,9 @@ public class CPU {
         this.cores = cores;
         this.physicalCores = physicalCores > 0 ? physicalCores : Math.max(1, cores / 2);
         this.smtAggregateScalingGain = smtAggregateScalingGain > 1.0 ? smtAggregateScalingGain : 1.30;
+        this.architectureProfile = (Math.abs(smtAggregateScalingGain - 1.35) < 0.02)
+                ? CpuArchitectureProfile.AMD_ZEN3_MEASURED
+                : (smtAggregateScalingGain <= 1.05 ? CpuArchitectureProfile.GENERIC_UNTHREADED : CpuArchitectureProfile.INTEL_ICELAKE_PROJECTED);
         this.activeCores = 0;
     }
 

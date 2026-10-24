@@ -12,6 +12,8 @@ public class SimulationStats {
     public int totalDroppedRam;
     public int totalDroppedQueue;
     public int totalDroppedTimeout;
+    public int totalFailed;
+    public int totalInFlight;
     public int totalRetriesAttempted;
     public double totalSimTimeSeconds;
     public double throughputReqPerSec;
@@ -76,6 +78,10 @@ public class SimulationStats {
                 totalDroppedQueue++;
             } else if (r.status == RequestStatus.DROPPED_TIMEOUT) {
                 totalDroppedTimeout++;
+            } else if (r.status == RequestStatus.FAILED) {
+                totalFailed++;
+            } else {
+                totalInFlight++;
             }
             if (r.retryCount > 0) {
                 totalRetriesAttempted++;
@@ -109,7 +115,15 @@ public class SimulationStats {
     }
 
     public int getTotalDropped() {
-        return totalDroppedRam + totalDroppedQueue + totalDroppedTimeout;
+        return totalDroppedRam + totalDroppedQueue + totalDroppedTimeout + totalFailed;
+    }
+
+    public int getAccountedTotal() {
+        return totalCompleted + totalDroppedRam + totalDroppedQueue + totalDroppedTimeout + totalFailed + totalInFlight;
+    }
+
+    public boolean isAccountingConserved() {
+        return totalSubmitted == getAccountedTotal();
     }
 
     /**
