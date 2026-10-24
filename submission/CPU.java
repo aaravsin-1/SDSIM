@@ -9,8 +9,9 @@ public class CPU {
     private int activeCores;        // currently busy cores
 
     public final int physicalCores;
+    public final double smtAggregateScalingGain; // Expected multi-core throughput gain from SMT (e.g. 1.30 = +30% aggregate throughput)
 
-    public CPU(double clockspeed, int cores, int physicalCores) {
+    public CPU(double clockspeed, int cores, int physicalCores, double smtAggregateScalingGain) {
         if (cores <= 0) {
             throw new IllegalArgumentException("CPU must have at least 1 core, got: " + cores);
         }
@@ -20,31 +21,43 @@ public class CPU {
         this.clockspeed = clockspeed;
         this.cores = cores;
         this.physicalCores = physicalCores > 0 ? physicalCores : Math.max(1, cores / 2);
+        this.smtAggregateScalingGain = smtAggregateScalingGain > 1.0 ? smtAggregateScalingGain : 1.30;
         this.activeCores = 0;
     }
 
+    public CPU(double clockspeed, int cores, int physicalCores) {
+        this(clockspeed, cores, physicalCores, 1.30);
+    }
+
     public CPU(double clockspeed, int cores) {
-        this(clockspeed, cores, Math.max(1, cores / 2));
+        this(clockspeed, cores, Math.max(1, cores / 2), 1.30);
     }
 
     /**
      * Calculates the time duration (in seconds) required to process work complexity.
      * Dimensional Analysis:
-     *   complexity: Megacycles (10^6 clock cycles)
+     *   complexity: Reference-Clock-Equivalent Megacycles (RC-MC, 10^6 nominal cycles)
      *   clockspeed: MHz (10^6 cycles per second)
-     *   Duration = (complexity * 10^6 cycles) / (clockspeed * 10^6 cycles/s) = complexity / clockspeed seconds.
+     *   Base Duration = (complexity * 10^6 cycles) / (clockspeed * 10^6 cycles/s) = complexity / clockspeed seconds.
      *
-     * SMT Contention Modeling:
-     *   When active threads exceed physical cores, sibling hyperthreads share execution pipelines,
-     *   increasing duration by up to 35% under full saturation (reflecting real ~1.30-1.35x aggregate SMT scaling).
+     * Exact SMT Contention Arithmetic:
+     *   When active execution threads exceed physical cores, sibling hyperthreads share execution pipelines.
+     *   If a dual-threaded core yields an aggregate throughput scaling gain of gamma (e.g. 1.30x or +30%),
+     *   then when both threads are fully active, each thread runs at (gamma / 2.0) of a single core's throughput.
+     *   The corresponding per-thread duration penalty is:
+     *     maxSlowdown = 2.0 / gamma  (e.g. 2.0 / 1.30 = 1.5385x duration penalty, or +53.85% execution time).
+     *   Under partial saturation, contention scales linearly with the fraction of sharing cores:
+     *     contentionRatio = (activeCores - physicalCores) / (cores - physicalCores)
+     *     smtSlowdownFactor = 1.0 + (maxSlowdown - 1.0) * contentionRatio
      */
     public synchronized double calculateDuration(double complexity) {
         if (complexity <= 0) return 0.0001;
         double baseDuration = complexity / clockspeed;
 
         if (cores > physicalCores && activeCores > physicalCores) {
+            double maxSlowdown = 2.0 / smtAggregateScalingGain;
             double smtContentionRatio = (double) (activeCores - physicalCores) / (cores - physicalCores);
-            double smtSlowdownFactor = 1.0 + (0.35 * smtContentionRatio);
+            double smtSlowdownFactor = 1.0 + ((maxSlowdown - 1.0) * smtContentionRatio);
             return baseDuration * smtSlowdownFactor;
         }
 

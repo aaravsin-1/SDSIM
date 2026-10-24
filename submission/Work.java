@@ -2,10 +2,14 @@ package submission;
 
 /**
  * Represents the computational workload and memory footprint of a Request.
- * Complexity is measured in Megacycles (10^6 clock cycles) or Mega-Instructions.
+ * Complexity is defined as Reference-Clock-Equivalent Megacycles (RC-MC, 10^6 nominal cycles),
+ * derived from empirically measured thread CPU service demand (S in seconds) via:
+ *   Complexity (RC-MC) = Service Demand (S) * Reference Clockspeed (MHz).
  * Duration (seconds) is derived using consistent dimensional analysis:
- *   Duration (s) = Complexity (Megacycles) / Clock Speed (MHz)
+ *   Duration (s) = Complexity (RC-MC) / Clock Speed (MHz)
  *                = (C * 10^6 cycles) / (f * 10^6 cycles/s) = C / f seconds.
+ * Note: This calibrates effective service demand against a baseline reference clock;
+ * it models CPU service time without asserting microarchitectural cycle-counter fidelity.
  * RAM determines the working memory allocated on the server during processing.
  */
 public class Work {

@@ -16,6 +16,13 @@ public class LoadBalancer {
     private int totalDropped = 0;
     private final Map<Integer, Integer> routingDistribution = new HashMap<>();
 
+    public enum NetworkLatencyModel {
+        GEODESIC_PROPAGATION,  // One-way Haversine optical lower bound (default for unit test backwards compatibility)
+        CALIBRATED_RTT         // Full empirical two-way Round-Trip Time (realistic production WAN)
+    }
+
+    private NetworkLatencyModel networkLatencyModel = NetworkLatencyModel.GEODESIC_PROPAGATION;
+
     public LoadBalancer(List<Server> servers, LoadBalancingAlgorithm algorithm) {
         if (servers == null || servers.isEmpty()) {
             throw new IllegalArgumentException("LoadBalancer requires at least one server");
@@ -26,6 +33,14 @@ public class LoadBalancer {
 
     public LoadBalancer(List<Server> servers) {
         this(servers, new RoundRobinAlgorithm());
+    }
+
+    public synchronized void setNetworkLatencyModel(NetworkLatencyModel model) {
+        this.networkLatencyModel = model != null ? model : NetworkLatencyModel.GEODESIC_PROPAGATION;
+    }
+
+    public NetworkLatencyModel getNetworkLatencyModel() {
+        return networkLatencyModel;
     }
 
     public synchronized void setAlgorithm(LoadBalancingAlgorithm algorithm) {
@@ -58,7 +73,9 @@ public class LoadBalancer {
 
         // Calculate network propagation delay from client origin to server location
         Location clientLoc = request.clientLocation != null ? request.clientLocation : Location.MUMBAI;
-        double networkLatency = clientLoc.propagationDelaySeconds(target.L);
+        double networkLatency = (networkLatencyModel == NetworkLatencyModel.CALIBRATED_RTT)
+                ? clientLoc.calibratedRttSeconds(target.L)
+                : clientLoc.propagationDelaySeconds(target.L);
         double serverArrivalTime = currentTime + networkLatency;
 
         request.markDispatched(target.sid, serverArrivalTime);

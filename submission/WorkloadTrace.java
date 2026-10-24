@@ -59,8 +59,8 @@ public class WorkloadTrace {
             // Sample transaction type from calibrated mixture
             TransactionMix t = sampleMix(mix, rng);
             // Apply +/- 15% Gaussian jitter to complexity and RAM
-            double comp = Math.max(2.0, t.complexityMegacycles * (1.0 + rng.nextGaussian() * 0.15));
-            double ram = Math.max(8.0, t.ramMb * (1.0 + rng.nextGaussian() * 0.15));
+            double comp = Math.max(0.01, t.complexityMegacycles * Math.max(0.1, 1.0 + rng.nextGaussian() * 0.15));
+            double ram = Math.max(1.0, t.ramMb * Math.max(0.1, 1.0 + rng.nextGaussian() * 0.15));
 
             Location loc = sampleLocation(geoDistribution, rng);
             trace.add(new Request("req-" + i, new Work(ram, comp), new Time(currentTime), loc));
