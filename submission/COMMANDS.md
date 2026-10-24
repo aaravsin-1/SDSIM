@@ -1,0 +1,246 @@
+# JPLB Command Reference Manual & Execution Handbook
+
+Complete reference handbook containing all commands to compile, test, benchmark, and run any file, script, or graphical interface in the **Java Parallel Load Balancer (JPLB)** project.
+
+---
+
+## 1. Quick-Start Cheatsheet
+
+| Action | Command |
+|---|---|
+| **Launch Desktop GUI** | `./run_gui.sh` |
+| **Compile Entire Project** | `javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics -cp "bin:lib/*:lib/javafx/*" $(find submission -name "*.java") && cp submission/gui/scientific_theme.css bin/submission/gui/` |
+| **Run Exhaustive Test Suite (695 tests)** | `java -cp "bin:lib/*:lib/javafx/*" submission.ExhaustiveSuiteTests` |
+| **Run Unit Tests (43 tests)** | `java -cp "bin:lib/*:lib/javafx/*" submission.UnitTests` |
+| **Run Interactive CLI Menu** | `java -cp "bin:lib/*:lib/javafx/*" submission.Main` |
+| **Run SOTA Algorithm Experiment** | `java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.SotaAlgorithmsExperiment` |
+| **Run AWS Hyperscale 1M req/s Benchmark** | `java -cp "bin:lib/*:lib/javafx/*" submission.AwsHyperScaleBenchmark` |
+| **Clean Build Artifacts** | `rm -rf bin/*` |
+
+---
+
+## 2. Prerequisites & Environment
+
+- **Java Development Kit (JDK):** JDK 17, 21, or newer.
+- **Operating System:** Linux (Ubuntu, Debian, Fedora, Arch, RHEL), macOS, or Windows (WSL/Git Bash).
+- **Bundled Libraries (Zero External Download Needed):**
+  - **SQLite JDBC Driver:** `lib/sqlite-jdbc.jar`
+  - **SLF4J Logging:** `lib/slf4j-api.jar`, `lib/slf4j-simple.jar`
+  - **JavaFX Linux SDK:** `lib/javafx/` (`javafx.base.jar`, `javafx.controls.jar`, `javafx.fxml.jar`, `javafx.graphics.jar`, plus native `.so` binaries)
+
+---
+
+## 3. Compilation Commands
+
+### 3.1 One-Shot Compilation (Recommended)
+Compiles all core simulation files, JDBC/DAO persistence layer, JavaFX GUI views, and example scripts into `bin/`:
+
+```bash
+mkdir -p bin
+javac -d bin \
+      --module-path lib/javafx \
+      --add-modules javafx.controls,javafx.fxml,javafx.graphics \
+      -cp "bin:lib/*:lib/javafx/*" \
+      $(find submission -name "*.java")
+```
+
+### 3.2 Copy CSS Stylesheet into Binary Directory
+JavaFX requires runtime stylesheet access:
+
+```bash
+mkdir -p bin/submission/gui
+cp -f submission/gui/scientific_theme.css bin/submission/gui/
+```
+
+### 3.3 Clean Build Artifacts
+Resets the compiled `.class` files:
+
+```bash
+rm -rf bin/*
+```
+
+---
+
+## 4. Running the Graphical User Interface (GUI)
+
+The JPLB Desktop Studio includes the GNS3-Style Topology Studio, Fleet Manager with SQLite sync, Grafana-style Observability Dashboard with rolling live charts, and the Multi-Algorithm Benchmark Arena.
+
+### Method A: Via Shell Script (Recommended)
+```bash
+./run_gui.sh
+```
+
+### Method B: Direct Java Command
+```bash
+java --module-path lib/javafx \
+     --add-modules javafx.controls,javafx.fxml,javafx.graphics \
+     --enable-native-access=ALL-UNNAMED,javafx.graphics \
+     -cp "bin:lib/*:lib/javafx/*" \
+     submission.gui.JplbApplication
+```
+
+---
+
+## 5. Running Automated Test Suites
+
+### 5.1 Exhaustive Test Suite (695 Assertions, 8 Categories)
+Validates core discrete-event ordering, queuing theory conservation laws, multi-region Haversine network propagation, memory OOM drops, queue full drops, JDBC DAO persistence, atomic transactions, and live telemetry sliding windows:
+
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.ExhaustiveSuiteTests
+```
+
+### 5.2 Unit Tests Suite (43 Unit Tests)
+Validates fundamental units, algorithm correctness, server capacities, and routing distribution:
+
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.UnitTests
+```
+
+### 5.3 Quick Smoke Test
+Fast smoke test checking basic clock advances and request completion:
+
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.Unit
+```
+
+---
+
+## 6. Running Interactive CLI & Hyperscale Benchmarks
+
+### 6.1 Interactive Main Console
+Launches the full interactive ASCII terminal menu with 8 operational modes:
+
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.Main
+```
+
+Menu options include:
+- `[1]` Compare all 6 load balancing algorithms
+- `[2]` Run simulation from `config.json`
+- `[3]` Interactive CLI request input
+- `[4]` ParalleX / HPX real-time concurrency mode
+- `[5]` Run automated unit tests
+- `[6]` Run Amazon AWS Hyperscale Benchmark (1,000,000 req/s)
+- `[7]` Run AWS saturation & drop stress test (OOM & queue overflow)
+- `[8]` Automated max capacity & breaking point ramp-up test
+- `[9]` Exit
+
+### 6.2 Amazon AWS Hyperscale Multi-Region Benchmark
+Simulates a multi-region cloud fleet across 6 AWS Regions (3,072 vCPUs, 9.2 TB RAM) processing massive workloads:
+
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.AwsHyperScaleBenchmark
+```
+
+---
+
+## 7. Running Educational Example Scripts
+
+All 8 example scripts are standalone and demonstrate specific architectural layers of JPLB:
+
+### Example 1: Basic Cluster & DES Event Loop
+Demonstrates basic discrete-event simulation, priority-queue time advancement, and latency breakdown:
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.BasicClusterExample
+```
+
+### Example 2: AWS Multi-Region Geo-Distributed Cluster
+Demonstrates Haversine great-circle distance, fiber optic latency, and Geo-Proximity routing across world regions:
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.AwsMultiRegionExample
+```
+
+### Example 3: Reliability, Queue Overflows, RAM OOM, & Client Retries
+Demonstrates hardware failure dynamics, HTTP 429/502/503/504 errors, exponential backoff, and cascading retry storms:
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.ReliabilityAndTimeoutExample
+```
+
+### Example 4: Capacity Planning & Breaking Point Stress Testing
+Ramps up traffic in stages to identify the exact tipping point where queue saturation and dropped requests occur:
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.CapacityPlanningExample
+```
+
+### Example 5: ParalleX / HPX Multi-Threaded Asynchronous Execution
+Demonstrates asynchronous active messaging, work-stealing thread pools, and non-blocking futures:
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.ParalleXAsyncExample
+```
+
+### Example 6: Custom Load Balancing Algorithm Implementation
+Shows how to implement and plug in a custom routing policy by implementing the `LoadBalancingAlgorithm` interface:
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.CustomAlgorithmExample
+```
+
+### Example 7: SOTA Algorithm Benchmark (P2C-EWMA, HPX-Stealing, PLGO)
+Evaluates classical algorithms against State-of-the-Art algorithms across low traffic, steady state, high burst, and severe overload regimes:
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.SotaAlgorithmsExperiment
+```
+
+### Example 8: Database Integration (Unit 4 JDBC, DAO, & Atomic Transactions)
+Verifies SQLite schema creation, CRUD operations on server fleets, and atomic commit/rollback transaction safety:
+```bash
+java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.DatabaseIntegrationExample
+```
+
+---
+
+## 8. Database (SQLite) Management
+
+The application automatically creates and manages `jplb.db` in the project root.
+
+### 8.1 Inspect SQLite Database via CLI
+```bash
+sqlite3 jplb.db
+```
+
+Useful SQLite queries:
+```sql
+-- View all registered tables
+.tables
+
+-- Inspect table schema
+.schema servers
+.schema benchmark_runs
+.schema request_logs
+
+-- Check stored historical benchmark runs
+SELECT id, algorithm_name, total_requests, completed_requests, dropped_requests, throughput_rps, p50_latency_ms, p99_latency_ms FROM benchmark_runs ORDER BY timestamp DESC LIMIT 5;
+
+-- Check server inventory
+SELECT id, name, region, cores, clock_speed_mhz, ram_gb, status FROM servers;
+
+-- Exit sqlite prompt
+.quit
+```
+
+### 8.2 Reset or Clear Database
+To start with a clean database:
+```bash
+rm -f jplb.db
+```
+The database and tables will be recreated automatically on the next launch or simulation run.
+
+---
+
+## 9. Useful One-Liners & Tips
+
+- **Rebuild and launch GUI in one step:**
+  ```bash
+  javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics -cp "bin:lib/*:lib/javafx/*" $(find submission -name "*.java") && cp submission/gui/scientific_theme.css bin/submission/gui/ && ./run_gui.sh
+  ```
+
+- **Run all automated verification tests back-to-back:**
+  ```bash
+  java -cp "bin:lib/*:lib/javafx/*" submission.UnitTests && java -cp "bin:lib/*:lib/javafx/*" submission.ExhaustiveSuiteTests
+  ```
+
+- **Suppress Linux shell environment warnings:**
+  If your Linux bash environment prints `module: error importing function definition`, redirect stderr:
+  ```bash
+  ./run_gui.sh 2>/dev/null
+  ```
