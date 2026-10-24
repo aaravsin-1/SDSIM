@@ -23,6 +23,9 @@ public class Simulation {
     private final Random rand = new Random(42);
     private SimulationStats lastStats;
 
+    public List<WorkloadTrace.ClosedUserSession> closedUserSessions = new ArrayList<>();
+    private final Map<Integer, WorkloadTrace.ClosedUserSession> sessionByUserId = new HashMap<>();
+
     public Simulation(int stop, ArrayList<Server> serverList, ArrayList<Request> requestList) {
         this.start = 0;
         this.stop = stop;
@@ -46,6 +49,10 @@ public class Simulation {
         this.reliabilityPolicy = reliabilityPolicy != null ? reliabilityPolicy : ReliabilityPolicy.disabled();
     }
 
+    public void setClosedUserSessions(List<WorkloadTrace.ClosedUserSession> sessions) {
+        this.closedUserSessions = sessions != null ? new ArrayList<>(sessions) : new ArrayList<>();
+    }
+
     public void setReliabilityPolicy(ReliabilityPolicy policy) {
         this.reliabilityPolicy = policy != null ? policy : ReliabilityPolicy.disabled();
     }
@@ -55,23 +62,39 @@ public class Simulation {
     }
 
     /**
-     * Initializes the simulation event queues from the configured requests.
+     * Initializes the simulation event queues from the configured requests or closed user sessions.
      */
     public void init() {
         scheduledRequests.clear();
         eventQueue.clear();
+        sessionByUserId.clear();
         current_time = new Time(start);
 
-        for (Request r : RequestList) {
-            if (reliabilityPolicy.enableTimeouts) {
-                r.timeoutSeconds = reliabilityPolicy.timeoutSeconds;
+        if (closedUserSessions != null && !closedUserSessions.isEmpty()) {
+            RequestList.clear();
+            for (WorkloadTrace.ClosedUserSession s : closedUserSessions) {
+                sessionByUserId.put(s.userId, s);
+                Request firstReq = s.nextRequest(0.0);
+                if (firstReq != null) {
+                    if (reliabilityPolicy.enableTimeouts) {
+                        firstReq.timeoutSeconds = reliabilityPolicy.timeoutSeconds;
+                    }
+                    RequestList.add(firstReq);
+                    eventQueue.add(new Event(firstReq.simTime.time, EventType.REQUEST_ARRIVAL, firstReq));
+                }
             }
+        } else {
+            for (Request r : RequestList) {
+                if (reliabilityPolicy.enableTimeouts) {
+                    r.timeoutSeconds = reliabilityPolicy.timeoutSeconds;
+                }
 
-            double time = r.simTime != null ? r.simTime.time : 0.0;
-            scheduledRequests.computeIfAbsent(time, t -> new ArrayList<>()).add(r);
+                double time = r.simTime != null ? r.simTime.time : 0.0;
+                scheduledRequests.computeIfAbsent(time, t -> new ArrayList<>()).add(r);
 
-            // Queue initial arrival event into the DES event queue
-            eventQueue.add(new Event(time, EventType.REQUEST_ARRIVAL, r));
+                // Queue initial arrival event into the DES event queue
+                eventQueue.add(new Event(time, EventType.REQUEST_ARRIVAL, r));
+            }
         }
     }
 
@@ -158,6 +181,28 @@ public class Simulation {
                     srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
                     loadBalancer.getAlgorithm().onRequestCompleted(req, srv, current_time.time, req.completionTime - req.arrivalTime);
 
+                    // If closed-loop interactive user session, schedule next request dynamically
+                    if (!sessionByUserId.isEmpty() && req.query != null && req.query.startsWith("user-")) {
+                        try {
+                            String[] parts = req.query.split("-");
+                            if (parts.length >= 2) {
+                                int uId = Integer.parseInt(parts[1]);
+                                WorkloadTrace.ClosedUserSession sess = sessionByUserId.get(uId);
+                                if (sess != null && sess.hasMoreRequests()) {
+                                    double nextArrival = current_time.time + sess.getThinkTimeForLastRequest();
+                                    Request nextReq = sess.nextRequest(nextArrival);
+                                    if (nextReq != null) {
+                                        if (reliabilityPolicy.enableTimeouts) {
+                                            nextReq.timeoutSeconds = reliabilityPolicy.timeoutSeconds;
+                                        }
+                                        RequestList.add(nextReq);
+                                        eventQueue.add(new Event(nextArrival, EventType.REQUEST_ARRIVAL, nextReq));
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {}
+                    }
+
                     // If server backlog has waiting requests, pop until we find one that hasn't timed out
                     while (!srv.backlogQueue.isEmpty()) {
                         Request nextInQueue = srv.backlogQueue.poll();
@@ -173,6 +218,16 @@ public class Simulation {
                         startProcessing(nextInQueue, srv, serverActiveTasks);
                         break;
                     }
+                }
+            }
+        }
+
+        // Drain Phase: Reconcile any remaining in-flight requests in backlogs
+        for (Server s : ServerList) {
+            while (!s.backlogQueue.isEmpty()) {
+                Request unserviced = s.backlogQueue.poll();
+                if (unserviced.status == RequestStatus.QUEUED || unserviced.status == RequestStatus.PENDING) {
+                    s.inFlightRequests = Math.max(0, s.inFlightRequests - 1);
                 }
             }
         }

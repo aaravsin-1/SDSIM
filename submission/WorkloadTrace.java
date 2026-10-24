@@ -32,11 +32,11 @@ public class WorkloadTrace {
         }
     }
 
-    // Calibrated production enterprise microservice transaction mixture
+    // Calibrated production enterprise microservice transaction mixture (50% Read, 30% CRUD, 20% Write)
     public static final List<TransactionMix> STANDARD_ENTERPRISE_MIX = List.of(
-            new TransactionMix("Fast Cached Read (e.g. Session / Token)", 0.70, 6.0, 16.0),
-            new TransactionMix("Standard CRUD (e.g. Account Query / Balance)", 0.20, 14.0, 32.0),
-            new TransactionMix("Heavy Transactional Write (e.g. Settlement / Audit)", 0.10, 28.0, 64.0)
+            new TransactionMix("Fast Cached Read (e.g. Session / Token)", 0.50, 6.0, 16.0),
+            new TransactionMix("Standard CRUD (e.g. Account Query / Balance)", 0.30, 14.0, 32.0),
+            new TransactionMix("Heavy Transactional Write (e.g. Settlement / Audit)", 0.20, 28.0, 64.0)
     );
 
     /**
@@ -70,9 +70,101 @@ public class WorkloadTrace {
     }
 
     /**
+     * Models an interactive closed-loop user session.
+     * Workload demands and think times are pre-generated from the random seed to guarantee repeatability.
+     * However, the next arrival timestamp depends strictly on the completion timestamp of the prior request:
+     *   t_next = t_completed + thinkTime.
+     */
+    public static class ClosedUserSession {
+        public final int userId;
+        public final double thinkTimeSeconds;
+        public final boolean exponentialThink;
+        public final Location userLocation;
+        public final List<Work> preGeneratedWorkloads;
+        public final List<Double> preGeneratedThinkTimes;
+        private int currentRequestIndex = 0;
+
+        public ClosedUserSession(int userId, double thinkTimeSeconds, boolean exponentialThink, Location userLocation,
+                                 int totalRequests, List<TransactionMix> mix, Random rng) {
+            this.userId = userId;
+            this.thinkTimeSeconds = thinkTimeSeconds;
+            this.exponentialThink = exponentialThink;
+            this.userLocation = userLocation;
+            this.preGeneratedWorkloads = new ArrayList<>(totalRequests);
+            this.preGeneratedThinkTimes = new ArrayList<>(totalRequests);
+
+            for (int i = 0; i < totalRequests; i++) {
+                TransactionMix t = sampleMix(mix, rng);
+                double comp = Math.max(0.01, t.complexityMegacycles * Math.max(0.1, 1.0 + rng.nextGaussian() * 0.15));
+                double ram = Math.max(1.0, t.ramMb * Math.max(0.1, 1.0 + rng.nextGaussian() * 0.15));
+                preGeneratedWorkloads.add(new Work(ram, comp));
+                double think = exponentialThink
+                        ? -Math.log(Math.max(1e-9, rng.nextDouble())) * thinkTimeSeconds
+                        : thinkTimeSeconds;
+                preGeneratedThinkTimes.add(think);
+            }
+        }
+
+        public ClosedUserSession(int userId, double thinkTimeSeconds, Location userLocation,
+                                 int totalRequests, List<TransactionMix> mix, Random rng) {
+            this(userId, thinkTimeSeconds, true, userLocation, totalRequests, mix, rng);
+        }
+
+        public boolean hasMoreRequests() {
+            return currentRequestIndex < preGeneratedWorkloads.size();
+        }
+
+        public Request nextRequest(double arrivalTimestamp) {
+            if (!hasMoreRequests()) return null;
+            Work w = preGeneratedWorkloads.get(currentRequestIndex);
+            Request req = new Request("user-" + userId + "-req-" + currentRequestIndex, w, new Time(arrivalTimestamp), userLocation);
+            currentRequestIndex++;
+            return req;
+        }
+
+        public double getThinkTimeForLastRequest() {
+            int idx = Math.max(0, currentRequestIndex - 1);
+            return preGeneratedThinkTimes.get(idx);
+        }
+
+        public int getCurrentRequestIndex() {
+            return currentRequestIndex;
+        }
+
+        public int getTotalRequests() {
+            return preGeneratedWorkloads.size();
+        }
+    }
+
+    /**
+     * Creates an active closed-loop user population of N users.
+     */
+    public static List<ClosedUserSession> createClosedUserPopulation(int concurrentUsers, double userThinkTimeSeconds,
+                                                                     boolean exponentialThink,
+                                                                     int requestsPerUser,
+                                                                     List<TransactionMix> mix,
+                                                                     Map<Location, Double> geoDistribution,
+                                                                     long seed) {
+        Random rng = new Random(seed);
+        List<ClosedUserSession> sessions = new ArrayList<>(concurrentUsers);
+        for (int u = 0; u < concurrentUsers; u++) {
+            Location loc = sampleLocation(geoDistribution, rng);
+            sessions.add(new ClosedUserSession(u, userThinkTimeSeconds, exponentialThink, loc, requestsPerUser, mix, rng));
+        }
+        return sessions;
+    }
+
+    public static List<ClosedUserSession> createClosedUserPopulation(int concurrentUsers, double userThinkTimeSeconds,
+                                                                     int requestsPerUser,
+                                                                     List<TransactionMix> mix,
+                                                                     Map<Location, Double> geoDistribution,
+                                                                     long seed) {
+        return createClosedUserPopulation(concurrentUsers, userThinkTimeSeconds, true, requestsPerUser, mix, geoDistribution, seed);
+    }
+
+    /**
      * Generates a pre-computed Closed Workload trace for N concurrent active users.
-     * In a closed system: User Session Cycle = Think Time Z + System Response Time R.
-     * Little's Law: X = N / (Z + R).
+     * Legacy helper for static batching tests.
      */
     public static ArrayList<Request> generateClosedTrace(int concurrentUsers, double userThinkTimeSeconds,
                                                          int requestsPerUser,
@@ -83,10 +175,8 @@ public class WorkloadTrace {
         int totalRequests = concurrentUsers * requestsPerUser;
         ArrayList<Request> trace = new ArrayList<>(totalRequests);
 
-        // Model each user's timeline independently
         for (int u = 0; u < concurrentUsers; u++) {
             Location userLoc = sampleLocation(geoDistribution, rng);
-            // Stagger initial session start times over first think interval
             double userTime = rng.nextDouble() * userThinkTimeSeconds;
 
             for (int r = 0; r < requestsPerUser; r++) {
@@ -95,14 +185,11 @@ public class WorkloadTrace {
                 double ram = Math.max(8.0, t.ramMb * (1.0 + rng.nextGaussian() * 0.15));
 
                 trace.add(new Request("user-" + u + "-req-" + r, new Work(ram, comp), new Time(userTime), userLoc));
-
-                // Next request scheduled after think time (exponential think interval with mean Z)
                 double think = -Math.log(Math.max(1e-9, rng.nextDouble())) * userThinkTimeSeconds;
                 userTime += think;
             }
         }
 
-        // Sort chronologically by arrival time
         trace.sort(Comparator.comparingDouble(req -> req.simTime.time));
         return trace;
     }

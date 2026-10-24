@@ -26,17 +26,27 @@ public class Event implements Comparable<Event> {
         int timeCmp = Double.compare(this.timestamp, o.timestamp);
         if (timeCmp != 0) return timeCmp;
 
-        // Secondary ordering: completions execute before new arrivals at the exact same instant to free cores
+        // Secondary ordering: completions (1) before dispatches (2) before arrivals (3) to free cores and RAM first
         if (this.type != o.type) {
-            if (this.type == EventType.REQUEST_COMPLETION) return -1;
-            if (o.type == EventType.REQUEST_COMPLETION) return 1;
+            int p1 = eventTypePriority(this.type);
+            int p2 = eventTypePriority(o.type);
+            if (p1 != p2) return Integer.compare(p1, p2);
         }
 
-        // Tertiary ordering: tie-break by request ID
+        // Tertiary ordering: tie-break deterministically by request ID
         if (this.request != null && o.request != null) {
             return Integer.compare(this.request.rid, o.request.rid);
         }
         return 0;
+    }
+
+    private static int eventTypePriority(EventType type) {
+        if (type == null) return 99;
+        return switch (type) {
+            case REQUEST_COMPLETION -> 1;
+            case REQUEST_DISPATCH   -> 2;
+            case REQUEST_ARRIVAL    -> 3;
+        };
     }
 
     @Override
