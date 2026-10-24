@@ -237,6 +237,10 @@ public class Simulation {
         return 0;
     }
 
+    public List<Request> getRequestList() {
+        return RequestList;
+    }
+
     private void startProcessing(Request req, Server srv, Map<Server, List<ActiveRequest>> serverActiveTasks) {
         // Stochastic random application exception check (HTTP 500)
         if (reliabilityPolicy.baselineExceptionRate > 0 && rand.nextDouble() < reliabilityPolicy.baselineExceptionRate) {

@@ -87,48 +87,65 @@ public class EnterpriseKernels {
         } catch (Exception ignored) {}
     }
 
+    public static final byte[] SHA_PAYLOAD = "cryptographic_enterprise_audit_ledger_entry_verification".getBytes();
+    public static final int[] SORT_BUFFER = new int[256];
+    static {
+        for (int i = 0; i < SORT_BUFFER.length; i++) {
+            SORT_BUFFER[i] = (i * 31) ^ (i >> 3);
+        }
+    }
+
+    public static final int CANONICAL_READ_OPS = 3_600_000;
+    public static final int CANONICAL_CRUD_ROUNDS = 5_400;
+    public static final int CANONICAL_WRITE_ROUNDS = 135_000;
+
     // ====================================================================================
-    // 2. MILLISECOND-SCALE ENTERPRISE WORKLOADS (PRODUCTION PROFILE VALIDATION)
+    // 2. MILLISECOND-SCALE ENTERPRISE WORKLOADS (CANONICAL PRODUCTION KERNELS)
     // ====================================================================================
 
     /**
-     * Enterprise Fast Read (6.00 MC, ~1.71 ms at 3.5 GHz):
+     * Canonical Enterprise Fast Read (~1.71 ms at 3.5 GHz reference clock):
      * Token authentication, permission bitmask verification, and LRU cache index hashing (3,600,000 ops).
      */
-    public static void executeEnterpriseFastRead() {
+    public static int executeEnterpriseFastRead() {
         int hash = 0x811c9dc5;
-        for (int i = 0; i < 3_600_000; i++) {
+        for (int i = 0; i < CANONICAL_READ_OPS; i++) {
             hash ^= (i * 0x01000193);
             hash = (hash << 5) | (hash >>> 27);
         }
         BLACKHOLE.consume(hash);
+        return hash;
     }
 
     /**
-     * Enterprise Standard CRUD (14.00 MC, ~4.00 ms at 3.5 GHz):
-     * Database result set projection, multi-field filtering, and sorting (4,200 rounds of 256 ints).
+     * Canonical Enterprise Standard CRUD (~4.00 ms at 3.5 GHz reference clock):
+     * Database result set projection, multi-field filtering, and sorting (5,400 rounds of 256 ints).
      */
-    public static void executeEnterpriseStandardCrud() {
+    public static int executeEnterpriseStandardCrud() {
         int[] buffer = new int[256];
-        for (int r = 0; r < 4_200; r++) {
-            for (int i = 0; i < buffer.length; i++) buffer[i] = (i * 31) ^ (i >> 3);
+        for (int r = 0; r < CANONICAL_CRUD_ROUNDS; r++) {
+            System.arraycopy(SORT_BUFFER, 0, buffer, 0, 256);
             Arrays.sort(buffer);
         }
         BLACKHOLE.consume(buffer[0]);
+        return buffer[0];
     }
 
     /**
-     * Enterprise Heavy Write (28.00 MC, ~8.00 ms at 3.5 GHz):
-     * High-integrity transaction signing, audit trail hash chain generation (125,000 rounds of SHA-256).
+     * Canonical Enterprise Heavy Write (~8.00 ms at 3.5 GHz reference clock):
+     * High-integrity transaction signing, audit trail hash chain generation (135,000 rounds of SHA-256).
      */
-    public static void executeEnterpriseHeavyWrite() {
+    public static byte[] executeEnterpriseHeavyWrite() {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] block = "cryptographic_enterprise_audit_ledger_entry_verification".getBytes();
-            for (int i = 0; i < 125_000; i++) {
+            byte[] block = SHA_PAYLOAD;
+            for (int i = 0; i < CANONICAL_WRITE_ROUNDS; i++) {
                 block = md.digest(block);
             }
             BLACKHOLE.consume(block);
-        } catch (Exception ignored) {}
+            return block;
+        } catch (Exception e) {
+            return new byte[0];
+        }
     }
 }

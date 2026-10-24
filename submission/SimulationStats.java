@@ -29,6 +29,11 @@ public class SimulationStats {
     public double avgNetworkLatency;
     public double avgQueueLatency;
     public double avgProcessingLatency;
+    public double p50QueueLatency;
+    public double p90QueueLatency;
+    public double p95QueueLatency;
+    public double p99QueueLatency;
+    public int peakQueueDepth;
 
     public final List<ServerStat> serverStats = new ArrayList<>();
 
@@ -40,8 +45,9 @@ public class SimulationStats {
         public final int droppedRam;
         public final int droppedQueue;
         public final double utilizationPercent;
+        public final int peakQueueDepth;
 
-        public ServerStat(String name, int sid, Location location, int completed, int droppedRam, int droppedQueue, double utilizationPercent) {
+        public ServerStat(String name, int sid, Location location, int completed, int droppedRam, int droppedQueue, double utilizationPercent, int peakQueueDepth) {
             this.name = name;
             this.sid = sid;
             this.location = location;
@@ -49,6 +55,11 @@ public class SimulationStats {
             this.droppedRam = droppedRam;
             this.droppedQueue = droppedQueue;
             this.utilizationPercent = utilizationPercent;
+            this.peakQueueDepth = peakQueueDepth;
+        }
+
+        public ServerStat(String name, int sid, Location location, int completed, int droppedRam, int droppedQueue, double utilizationPercent) {
+            this(name, sid, location, completed, droppedRam, droppedQueue, utilizationPercent, 0);
         }
     }
 
@@ -58,6 +69,7 @@ public class SimulationStats {
         this.totalSimTimeSeconds = Math.max(0.0001, totalSimTime);
 
         List<Double> totalLatencies = new ArrayList<>();
+        List<Double> queueLatencies = new ArrayList<>();
         double sumTotalLat = 0.0;
         double sumNetLat = 0.0;
         double sumQueueLat = 0.0;
@@ -67,10 +79,12 @@ public class SimulationStats {
             if (r.status == RequestStatus.COMPLETED) {
                 totalCompleted++;
                 double lat = r.getTotalLatency();
+                double qLat = r.getQueueLatency();
                 totalLatencies.add(lat);
+                queueLatencies.add(qLat);
                 sumTotalLat += lat;
                 sumNetLat += r.getNetworkLatency();
-                sumQueueLat += r.getQueueLatency();
+                sumQueueLat += qLat;
                 sumProcLat += r.getProcessingLatency();
             } else if (r.status == RequestStatus.DROPPED_RAM_OVERLOAD) {
                 totalDroppedRam++;
@@ -92,6 +106,7 @@ public class SimulationStats {
 
         if (!totalLatencies.isEmpty()) {
             Collections.sort(totalLatencies);
+            Collections.sort(queueLatencies);
             int n = totalLatencies.size();
             this.minTotalLatency = totalLatencies.get(0);
             this.maxTotalLatency = totalLatencies.get(n - 1);
@@ -104,14 +119,24 @@ public class SimulationStats {
             this.p90Latency = totalLatencies.get((int) (n * 0.90));
             this.p95Latency = totalLatencies.get(Math.min(n - 1, (int) (n * 0.95)));
             this.p99Latency = totalLatencies.get(Math.min(n - 1, (int) (n * 0.99)));
+
+            this.p50QueueLatency = queueLatencies.get((int) (n * 0.50));
+            this.p90QueueLatency = queueLatencies.get((int) (n * 0.90));
+            this.p95QueueLatency = queueLatencies.get(Math.min(n - 1, (int) (n * 0.95)));
+            this.p99QueueLatency = queueLatencies.get(Math.min(n - 1, (int) (n * 0.99)));
         }
 
         // Collect server metrics
+        int maxQ = 0;
         for (Server s : servers) {
             double totalCapacityTime = s.n_cores * this.totalSimTimeSeconds;
             double util = (totalCapacityTime > 0) ? Math.min(100.0, (s.totalCoreBusyTime / totalCapacityTime) * 100.0) : 0.0;
-            serverStats.add(new ServerStat(s.name, s.sid, s.L, s.totalCompleted, s.totalFailedRam, s.totalFailedQueue, util));
+            serverStats.add(new ServerStat(s.name, s.sid, s.L, s.totalCompleted, s.totalFailedRam, s.totalFailedQueue, util, s.peakQueueDepth));
+            if (s.peakQueueDepth > maxQ) {
+                maxQ = s.peakQueueDepth;
+            }
         }
+        this.peakQueueDepth = maxQ;
     }
 
     public int getTotalDropped() {

@@ -36,47 +36,33 @@ public class JmhCpuCalibrationBenchmark {
     }
 
     /**
-     * Benchmark 1A: Fast Read / Hashing
-     * 3,600,000 iterations of FNV-1a bitmix and token auth traversal.
+     * Benchmark 1A: Canonical Fast Read / Hashing
+     * Evaluates canonical EnterpriseKernels.executeEnterpriseFastRead().
      */
     @Benchmark
     public void fastReadHashing(Blackhole bh) {
-        int hash = 0x811c9dc5;
-        for (int i = 0; i < 3_600_000; i++) {
-            hash ^= (i * 0x01000193);
-            hash = (hash << 5) | (hash >>> 27);
-        }
+        int hash = submission.examples.EnterpriseKernels.executeEnterpriseFastRead();
         bh.consume(hash);
     }
 
     /**
-     * Benchmark 1B: Sorting and Projection
-     * 4,200 rounds of 256-integer array sorting and projection.
+     * Benchmark 1B: Canonical Sorting and Projection
+     * Evaluates canonical EnterpriseKernels.executeEnterpriseStandardCrud().
      */
     @Benchmark
     public void sortingProjection(Blackhole bh) {
-        int[] buffer = new int[256];
-        for (int r = 0; r < 4_200; r++) {
-            System.arraycopy(sortBuffer, 0, buffer, 0, 256);
-            Arrays.sort(buffer);
-        }
-        bh.consume(buffer[0]);
+        int val = submission.examples.EnterpriseKernels.executeEnterpriseStandardCrud();
+        bh.consume(val);
     }
 
     /**
-     * Benchmark 1C: Cryptographic SHA-256 Ledger
-     * 125,000 rounds of SHA-256 iterative block hashing.
+     * Benchmark 1C: Canonical Cryptographic SHA-256 Ledger
+     * Evaluates canonical EnterpriseKernels.executeEnterpriseHeavyWrite().
      */
     @Benchmark
     public void cryptographicSha256(Blackhole bh) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] block = shaPayload;
-            for (int i = 0; i < 125_000; i++) {
-                block = md.digest(block);
-            }
-            bh.consume(block);
-        } catch (Exception ignored) {}
+        byte[] block = submission.examples.EnterpriseKernels.executeEnterpriseHeavyWrite();
+        bh.consume(block);
     }
 
     public static void main(String[] args) throws Exception {

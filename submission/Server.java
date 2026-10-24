@@ -31,6 +31,7 @@ public class Server {
     public int totalCompleted = 0;
     public int totalFailedRam = 0;
     public int totalFailedQueue = 0;
+    public int peakQueueDepth = 0;
     public double totalCoreBusyTime = 0.0;
 
     public Server(String name, Location location, Specs specs, int queueLimit) {
@@ -63,6 +64,9 @@ public class Server {
     public void add(Request r) {
         requests.add(r);
         backlogQueue.add(r);
+        if (backlogQueue.size() > peakQueueDepth) {
+            peakQueueDepth = backlogQueue.size();
+        }
     }
 
     public int backlog() {
@@ -222,6 +226,7 @@ public class Server {
         this.totalFailedQueue = 0;
         this.totalCoreBusyTime = 0.0;
         this.inFlightRequests = 0;
+        this.peakQueueDepth = 0;
     }
 
     @Override
