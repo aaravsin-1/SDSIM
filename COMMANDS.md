@@ -187,6 +187,12 @@ Verifies SQLite schema creation, CRUD operations on server fleets, and atomic co
 java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.DatabaseIntegrationExample
 ```
 
+### Example 9: Empirical Reality-Check & Production Alignment Benchmark
+Directly measures physical multi-threaded execution on your host CPU, simulated discrete-event cluster throughput across nominal and peak saturation regimes, and compares with industry cloud production standards:
+```bash
+java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.WorkloadRealityBenchmark
+```
+
 ---
 
 ## 8. Database (SQLite) Management
