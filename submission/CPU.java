@@ -8,7 +8,9 @@ public class CPU {
     public final int cores;         // total CPU cores
     private int activeCores;        // currently busy cores
 
-    public CPU(double clockspeed, int cores) {
+    public final int physicalCores;
+
+    public CPU(double clockspeed, int cores, int physicalCores) {
         if (cores <= 0) {
             throw new IllegalArgumentException("CPU must have at least 1 core, got: " + cores);
         }
@@ -17,7 +19,12 @@ public class CPU {
         }
         this.clockspeed = clockspeed;
         this.cores = cores;
+        this.physicalCores = physicalCores > 0 ? physicalCores : Math.max(1, cores / 2);
         this.activeCores = 0;
+    }
+
+    public CPU(double clockspeed, int cores) {
+        this(clockspeed, cores, Math.max(1, cores / 2));
     }
 
     /**
@@ -26,10 +33,22 @@ public class CPU {
      *   complexity: Megacycles (10^6 clock cycles)
      *   clockspeed: MHz (10^6 cycles per second)
      *   Duration = (complexity * 10^6 cycles) / (clockspeed * 10^6 cycles/s) = complexity / clockspeed seconds.
+     *
+     * SMT Contention Modeling:
+     *   When active threads exceed physical cores, sibling hyperthreads share execution pipelines,
+     *   increasing duration by up to 35% under full saturation (reflecting real ~1.30-1.35x aggregate SMT scaling).
      */
-    public double calculateDuration(double complexity) {
+    public synchronized double calculateDuration(double complexity) {
         if (complexity <= 0) return 0.0001;
-        return complexity / clockspeed;
+        double baseDuration = complexity / clockspeed;
+
+        if (cores > physicalCores && activeCores > physicalCores) {
+            double smtContentionRatio = (double) (activeCores - physicalCores) / (cores - physicalCores);
+            double smtSlowdownFactor = 1.0 + (0.35 * smtContentionRatio);
+            return baseDuration * smtSlowdownFactor;
+        }
+
+        return baseDuration;
     }
 
     public synchronized boolean hasIdleCore() {

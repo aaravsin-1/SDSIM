@@ -181,15 +181,36 @@ public class EnterpriseCapacityPlanner {
         }
 
         // ------------------------------------------------------------------------------------
+        // PRE-GENERATING SHARED IMMUTABLE WORKLOAD TRACES (ZERO RNG DIVERGENCE)
+        // ------------------------------------------------------------------------------------
+        Map<Location, Double> geoMix = Map.of(
+                Location.MUMBAI, RATIO_APAC_INDIA,
+                Location.FRANKFURT, RATIO_EUROPE,
+                Location.US_WEST, RATIO_AMERICAS
+        );
+
+        int nominalRequests = 20_000;
+        int surgeRequests = 25_000;
+
+        // Pre-generate traces once so all candidate architectures evaluate the exact same requests
+        List<Request> sharedNominalTrace = WorkloadTrace.generateOpenTrace(
+                nominalRequests, SUSTAINED_INGRESS_RPS, WorkloadTrace.STANDARD_ENTERPRISE_MIX, geoMix, 42L
+        );
+
+        List<Request> sharedSurgeTrace = WorkloadTrace.generateOpenTrace(
+                surgeRequests, PEAK_SURGE_RPS, WorkloadTrace.STANDARD_ENTERPRISE_MIX, geoMix, 1042L
+        );
+
+        // ------------------------------------------------------------------------------------
         // STEP 3: AUTOMATED SIMULATION BENCHMARK UNDER NOMINAL LOAD
         // ------------------------------------------------------------------------------------
         System.out.println("\n[STEP 3] RUNNING BENCHMARKS: NOMINAL STEADY-STATE (14,285 REQ/S FOR 50,000 USERS)");
+        System.out.println("  Evaluating pre-generated shared workload trace (70% Fast Read, 20% CRUD, 10% Heavy Write)...");
         System.out.println("--------------------------------------------------------------------------------------------------------------------");
 
-        int nominalRequests = 30_000;
         List<BenchmarkResult> nominalResults = new ArrayList<>();
         for (ArchitectureProfile ap : candidateArchitectures) {
-            nominalResults.add(runBenchmarkEvaluation(ap, "Nominal Load", SUSTAINED_INGRESS_RPS, nominalRequests));
+            nominalResults.add(runBenchmarkEvaluation(ap, "Nominal Load", SUSTAINED_INGRESS_RPS, sharedNominalTrace));
         }
 
         printResultsTable(nominalResults);
@@ -198,12 +219,12 @@ public class EnterpriseCapacityPlanner {
         // STEP 4: AUTOMATED STRESS TESTING UNDER FLASH SURGE
         // ------------------------------------------------------------------------------------
         System.out.println("\n[STEP 4] RUNNING STRESS TESTS: PEAK FLASH-CROWD SURGE (20,000 REQ/S, +40% BURST)");
+        System.out.println("  Evaluating pre-generated shared surge trace across all candidate architectures...");
         System.out.println("--------------------------------------------------------------------------------------------------------------------");
 
-        int surgeRequests = 40_000;
         List<BenchmarkResult> surgeResults = new ArrayList<>();
         for (ArchitectureProfile ap : candidateArchitectures) {
-            surgeResults.add(runBenchmarkEvaluation(ap, "Peak Surge", PEAK_SURGE_RPS, surgeRequests));
+            surgeResults.add(runBenchmarkEvaluation(ap, "Peak Surge", PEAK_SURGE_RPS, sharedSurgeTrace));
         }
 
         printResultsTable(surgeResults);
@@ -260,7 +281,7 @@ public class EnterpriseCapacityPlanner {
         System.out.println("====================================================================================================================\n");
     }
 
-    private static BenchmarkResult runBenchmarkEvaluation(ArchitectureProfile arch, String testRegime, double targetRps, int totalReqs) {
+    private static BenchmarkResult runBenchmarkEvaluation(ArchitectureProfile arch, String testRegime, double targetRps, List<Request> sharedTrace) {
         // Re-instantiate clean server nodes with fresh queues and memory
         ArrayList<Server> freshFleet = new ArrayList<>();
         for (Server s : arch.fleet) {
@@ -269,39 +290,13 @@ public class EnterpriseCapacityPlanner {
 
         LoadBalancer lb = new LoadBalancer(freshFleet, arch.algorithm);
 
-        // Generate realistic user requests arriving via a stochastic Poisson process with workload variability
-        ArrayList<Request> requests = new ArrayList<>(totalReqs);
-        Random rng = new Random(42 + (long) targetRps); // Deterministic seed for reproducible cross-architecture comparison
-        double currentTime = 0.0;
-
-        for (int i = 0; i < totalReqs; i++) {
-            // Memoryless Poisson arrival interval: delta_t = -ln(U) / lambda
-            double u = Math.max(1e-7, rng.nextDouble());
-            double deltaT = -Math.log(u) / targetRps;
-            currentTime += deltaT;
-
-            double p = rng.nextDouble();
-            Location userLoc;
-            if (p < RATIO_APAC_INDIA) {
-                userLoc = Location.MUMBAI;
-            } else if (p < RATIO_APAC_INDIA + RATIO_EUROPE) {
-                userLoc = Location.FRANKFURT;
-            } else {
-                userLoc = Location.US_WEST;
-            }
-
-            // Workload variability: Normal distribution around 14.0 Megacycles (std dev = 2.0, range [8, 22] M cycles)
-            double comp = Math.max(8.0, Math.min(22.0, 14.0 + (rng.nextGaussian() * 2.0)));
-            double ram = Math.max(16.0, Math.min(48.0, 32.0 + (rng.nextGaussian() * 4.0)));
-            Work reqWork = new Work(ram, comp);
-
-            requests.add(new Request("user-req-" + i, reqWork, new Time(currentTime), userLoc));
-        }
+        // Deep-clone the pre-generated trace so every candidate architecture receives the exact same requests
+        ArrayList<Request> requests = WorkloadTrace.cloneTrace(sharedTrace);
 
         Simulation sim = new Simulation(lb, requests);
         sim.run();
 
-        return new BenchmarkResult(arch, testRegime, targetRps, sim.getStats(), totalReqs);
+        return new BenchmarkResult(arch, testRegime, targetRps, sim.getStats(), requests.size());
     }
 
     private static void printResultsTable(List<BenchmarkResult> results) {

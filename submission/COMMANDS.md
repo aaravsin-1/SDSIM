@@ -15,6 +15,7 @@ Complete reference handbook containing all commands to compile, test, benchmark,
 | **Run Interactive CLI Menu** | `java -cp "bin:lib/*:lib/javafx/*" submission.Main` |
 | **Run SOTA Algorithm Experiment** | `java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.SotaAlgorithmsExperiment` |
 | **Run Enterprise Capacity Planner** | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.EnterpriseCapacityPlanner` |
+| **Run Model Validation Experiment** | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.ModelValidationExperiment` |
 | **Run AWS Hyperscale 1M req/s Benchmark** | `java -cp "bin:lib/*:lib/javafx/*" submission.AwsHyperScaleBenchmark` |
 | **Clean Build Artifacts** | `rm -rf bin/*` |
 
@@ -198,6 +199,15 @@ java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.
 Simulates how an enterprise infrastructure/SRE team sizes and stress-tests candidate cloud architectures for 50,000 concurrent active users. Evaluates Centralized Monolith, Centralized Micro-Fleet, and Multi-Region Geo-Distributed Fleet under nominal (14,285 req/s) and peak surge (20,000 req/s) regimes with AWS EC2 cost analysis, SLA scorecards, and automated CTO recommendation:
 ```bash
 java -cp "bin:lib/*:lib/javafx/*" submission.examples.EnterpriseCapacityPlanner
+```
+
+### Example 11: Three-Stage Model Validation & Calibration Suite
+Executes the rigorous 3-stage validation framework:
+1. **Calibration:** Calibrates CPU service demand using pure Thread CPU Time (`ThreadMXBean`) on real hardware, isolating compute from wall-clock OS context switching.
+2. **Independent Validation:** Validates the calibrated discrete-event simulation against fresh unseen 20,000-request batches, measuring throughput error and latency percentile error (P50, P95, P99).
+3. **Sensitivity Analysis:** Systematically sweeps CPU complexity (+/-25%), WAN network latency (+/-25%), and ingress surge (+25%) to prove that architectural decisions remain invariant across empirical parameter regimes.
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.ModelValidationExperiment
 ```
 
 ---

@@ -97,7 +97,7 @@ public class Server {
      * Updates RAM consumption, checks for RAM overload, and returns processing duration.
      */
     public synchronized double doWork(Work w) {
-        double duration = w.complexity / clock_speed;
+        double duration = S.Cpu.calculateDuration(w.complexity);
 
         if (!S.Ram.allocate(w.ram)) {
             // Insufficient RAM -> Server overload
