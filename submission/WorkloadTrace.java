@@ -32,11 +32,23 @@ public class WorkloadTrace {
         }
     }
 
-    // Calibrated production enterprise microservice transaction mixture (50% Read, 30% CRUD, 20% Write)
+    // Nominal reference enterprise microservice transaction mixture (50% Read, 30% CRUD, 20% Write)
     public static final List<TransactionMix> STANDARD_ENTERPRISE_MIX = List.of(
             new TransactionMix("Fast Cached Read (e.g. Session / Token)", 0.50, 6.0, 16.0),
             new TransactionMix("Standard CRUD (e.g. Account Query / Balance)", 0.30, 14.0, 32.0),
             new TransactionMix("Heavy Transactional Write (e.g. Settlement / Audit)", 0.20, 28.0, 64.0)
+    );
+
+    // Authoritative measured enterprise microservice transaction mixture (50% Read, 30% CRUD, 20% Write)
+    // Derived from physical JMH and HotSpot steady-state profiling:
+    //   Fast Read: 1.627 ms -> 5.69 RC-MC
+    //   Standard CRUD: 4.279 ms -> 14.98 RC-MC
+    //   Heavy Write: 8.280 ms -> 28.98 RC-MC
+    // Weighted mean demand: D_bar = 0.50(5.69) + 0.30(14.98) + 0.20(28.98) = 13.135 RC-MC/req
+    public static final List<TransactionMix> CANONICAL_MEASURED_MIX = List.of(
+            new TransactionMix("Canonical Fast Read (Token Auth & Bitmask)", 0.50, 5.69, 16.0),
+            new TransactionMix("Canonical Standard CRUD (Buffer Sort & Project)", 0.30, 14.98, 32.0),
+            new TransactionMix("Canonical Heavy Write (SHA-256 Audit Trail)", 0.20, 28.98, 64.0)
     );
 
     /**

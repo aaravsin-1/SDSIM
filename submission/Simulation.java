@@ -25,6 +25,11 @@ public class Simulation {
 
     public List<WorkloadTrace.ClosedUserSession> closedUserSessions = new ArrayList<>();
     private final Map<Integer, WorkloadTrace.ClosedUserSession> sessionByUserId = new HashMap<>();
+    public boolean printReportOnEnd = true;
+
+    public void setPrintReportOnEnd(boolean printReportOnEnd) {
+        this.printReportOnEnd = printReportOnEnd;
+    }
 
     public Simulation(int stop, ArrayList<Server> serverList, ArrayList<Request> requestList) {
         this.start = 0;
@@ -296,10 +301,12 @@ public class Simulation {
     private record ActiveRequest(Request req, double completionTime) {}
 
     public void end() {
-        if (lastStats != null) {
-            lastStats.printReport();
-        } else {
-            System.out.println("Simulation ended. Elapsed time: " + current_time);
+        if (printReportOnEnd) {
+            if (lastStats != null) {
+                lastStats.printReport();
+            } else {
+                System.out.println("Simulation ended. Elapsed time: " + current_time);
+            }
         }
     }
 
