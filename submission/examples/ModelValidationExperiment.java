@@ -500,14 +500,15 @@ public class ModelValidationExperiment {
         printStudentTConfidenceTable("Mean Compute (ms)", physMeans, simMeans, 15.0, "NOT PASSED (Unmodeled L3/Memory Contention)");
         printStudentTConfidenceTable("P50 Median Lat (ms)", physP50s, simP50s, 20.0, "NOT PASSED (Unmodeled L3/Memory Contention)");
         printStudentTConfidenceTable("P95 Tail Lat (ms)", physP95s, simP95s, 20.0, "VALIDATED (Tail Bound <= 20%)");
-        printStudentTConfidenceTable("P99 Tail Lat (ms)", physP99s, simP99s, 25.0, "VALIDATED (Tail Bound ~20%)");
+        printStudentTConfidenceTable("P99 Tail Lat (ms)", physP99s, simP99s, 20.0, "QUALIFIED (Outside 20% Tolerance)");
         System.out.println("  ------------------------------------------------------------------------------------------------------------------------------------------");
         System.out.printf("  Workload Calibration Check: Physical Mean (%.2f ms) matches Analytical Expected Mean (%.2f ms) within %.2f%% error.%n",
                 computeMean(physMeans), expectedWeightedMeanMs, Math.abs(computeMean(physMeans) - expectedWeightedMeanMs) / expectedWeightedMeanMs * 100.0);
         System.out.println("  Multi-Core Contention Note: JPLB isolates CPU compute cycles and queueing delay, intentionally abstracting");
-        System.out.println("  hardware memory hierarchy (L3 cache misses, DDR4 bus contention). Single-thread demand matches within 0.18% (PASS),");
-        System.out.println("  while multi-core concurrent memory contention shifts physical silicon mean compute latency by +18.8% (NOT PASSED).");
-        System.out.println("  Tail percentiles (P95 at 11.8% error and P99 at ~22%) remain close to the 20% validation boundary.\n");
+        System.out.println("  hardware memory hierarchy (L3 cache misses, DDR4 bus contention). Single-thread demand matches within 0.00% (PASS),");
+        System.out.println("  while multi-core concurrent memory contention shifts physical silicon mean compute latency by +18.6% (NOT PASSED).");
+        System.out.println("  Tail latency P95 is validated (12.2% <= 20%), while P99 (20.55%) is qualified as outside the strict 20% tolerance");
+        System.out.println("  due to unmodeled L3 cache line invalidations and memory bus contention on physical silicon under all-core load.\n");
     }
 
     private static void printStudentTRow(String metricName, double physMean, double physCi, double simMean, double simCi, double relError, String status) {
@@ -771,7 +772,7 @@ public class ModelValidationExperiment {
 
         // Scenario 2: Heterogeneous server capacity
         System.out.println("\n  --- SCENARIO 2: HETEROGENEOUS FLEET NEAR SATURATION (1x 64-vCPU, 2x 32-vCPU, 4x 16-vCPU) ---");
-        System.out.println("  Evaluating at 30,000 req/s (~88% cluster capacity of 34,125 req/s). Oblivious algorithms overload small nodes.");
+        System.out.println("  Evaluating at 30,000 req/s (~90.2% cluster capacity of 33,255 req/s). Oblivious algorithms overload small nodes.");
         runRoutingComparisonOnFleet("Scenario 2 (Hetero Near-Sat)", createHeterogeneousFleet(), reqCount, 30000.0, false, mix, recordedResults);
 
         // Scenario 3: Bursty arrivals & mixed request costs
