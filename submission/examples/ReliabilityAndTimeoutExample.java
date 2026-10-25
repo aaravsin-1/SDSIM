@@ -38,10 +38,10 @@ public class ReliabilityAndTimeoutExample {
         System.out.println("Active Reliability Policy: " + policy);
 
         // 3. Craft an adversarial workload:
-        //  - Request 1 is a massive long-running batch job (5,000 complexity = 5.0 seconds CPU compute)
-        //  - Requests 2 to 6 are normal web requests arriving right behind it at t = 0.05s
-        Work heavyJob = new Work(30.0, 5000.0); // 5.0 seconds compute on 1000MHz
-        Work webJob = new Work(20.0, 50.0);     // 0.05 seconds compute
+        //  - Request 1 is a massive long-running batch job (5,000 RC-MC = 5.0 seconds CPU compute on 1000MHz core)
+        //  - Requests 2 to 6 are normal web requests arriving right behind it at t = 0.05s (50 RC-MC = 0.05s compute)
+        Work heavyJob = new Work(30.0, 5000.0);
+        Work webJob = new Work(20.0, 50.0);
 
         ArrayList<Request> requests = new ArrayList<>();
         requests.add(new Request("Adversarial-SlowJob", heavyJob, new Time(0.0), Location.MUMBAI));
@@ -50,8 +50,9 @@ public class ReliabilityAndTimeoutExample {
             requests.add(new Request("ClientReq-" + i, webJob, new Time(0.05), Location.MUMBAI));
         }
 
-        // 4. Run simulation with ReliabilityPolicy attached
+        // 4. Run simulation with ReliabilityPolicy attached and calibrated WAN RTT
         LoadBalancer lb = new LoadBalancer(cluster, new RoundRobinAlgorithm());
+        lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
         Simulation sim = new Simulation(lb, requests, policy);
         sim.run();
 

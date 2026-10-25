@@ -76,6 +76,7 @@ public class SotaAlgorithmsExperiment {
             ArrayList<Request> requests = generateWorkload(count, arrivalRate, heavyRam);
 
             LoadBalancer lb = new LoadBalancer(cluster, algo);
+            lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
             Simulation sim = new Simulation(lb, requests);
             sim.run();
 

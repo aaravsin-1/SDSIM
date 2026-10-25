@@ -69,13 +69,14 @@ public class CustomAlgorithmExample {
             cluster.add(new Server("Node-0" + i, Location.MUMBAI, Specs.entryTier(), 1000));
         }
 
-        // 2. Generate a heavy burst of 100 requests
+        // 2. Generate a heavy burst of 100 requests (80 RC-MC reference-clock megacycles)
         Work work = new Work(15.0, 80.0);
         ArrayList<Request> requests = RequestHelper.createBurst(work, 100, 0.0, Location.MUMBAI);
 
         // 3. Benchmark Custom P2C Algorithm
         System.out.println("--- BENCHMARKING CUSTOM P2C ALGORITHM ---");
         LoadBalancer customLb = new LoadBalancer(cluster, new PowerOfTwoChoicesAlgorithm());
+        customLb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
         Simulation customSim = new Simulation(customLb, new ArrayList<>(requests));
         customSim.run();
 
@@ -83,6 +84,7 @@ public class CustomAlgorithmExample {
         System.out.println("--- BENCHMARKING STANDARD ROUND ROBIN ---");
         for (Server s : cluster) s.reset();
         LoadBalancer rrLb = new LoadBalancer(cluster, new RoundRobinAlgorithm());
+        rrLb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
         Simulation rrSim = new Simulation(rrLb, new ArrayList<>(requests));
         rrSim.run();
 

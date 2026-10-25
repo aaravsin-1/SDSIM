@@ -340,13 +340,14 @@ public class TopologyCanvasView extends BorderPane {
 
         cbLoadProfile.getItems().clear();
         cbLoadProfile.getItems().addAll(
+                "Canonical Measured Mix (13.135 RC-MC, 4,000 r/s)",
                 "Client Rates (Paced)",
                 "Moderate Load (1,500 r/s)",
                 "High Concurrency (3,000 r/s)",
                 "Saturation Stress (6,000 r/s)",
                 "Uncapped Hardware Burst"
         );
-        cbLoadProfile.setValue("Client Rates (Paced)");
+        cbLoadProfile.setValue("Canonical Measured Mix (13.135 RC-MC, 4,000 r/s)");
 
         tfRequestCount.setPrefWidth(72);
         tfRequestCount.setPromptText("1-1000000");
@@ -2036,7 +2037,8 @@ public class TopologyCanvasView extends BorderPane {
         String profile = cbLoadProfile.getValue();
         double effectiveRate = totalClientRate;
         if (profile != null) {
-            if (profile.contains("1,500")) effectiveRate = 1500.0;
+            if (profile.contains("Canonical")) effectiveRate = 4000.0;
+            else if (profile.contains("1,500")) effectiveRate = 1500.0;
             else if (profile.contains("3,000")) effectiveRate = 3000.0;
             else if (profile.contains("6,000")) effectiveRate = 6000.0;
             else if (profile.contains("Uncapped")) effectiveRate = 50000.0;
@@ -2058,6 +2060,7 @@ public class TopologyCanvasView extends BorderPane {
                 Random rng = new Random(1337);
                 ArrayList<Request> requests = new ArrayList<>(totalReqs);
                 double clock = 0.0;
+                boolean isCanonical = profile != null && profile.contains("Canonical");
 
                 for (int i = 1; i <= totalReqs; i++) {
                     clock += (1.0 / aggregateArrivalRate);
@@ -2074,16 +2077,23 @@ public class TopologyCanvasView extends BorderPane {
                         }
                     }
 
-                    double ramVariance = 0.85 + rng.nextDouble() * 0.3;
-                    double compVariance = 0.85 + rng.nextDouble() * 0.3;
-                    double ram = sourceClient.getRequestRamMb() * ramVariance;
-                    double complexity = sourceClient.getRequestComplexity() * compVariance;
-                    Work work = new Work(ram, complexity);
+                    Work work;
+                    if (isCanonical) {
+                        work = WorkloadTrace.sampleWork(WorkloadTrace.CANONICAL_MEASURED_MIX, rng);
+                    } else {
+                        double ramVariance = 0.85 + rng.nextDouble() * 0.3;
+                        double compVariance = 0.85 + rng.nextDouble() * 0.3;
+                        double ram = sourceClient.getRequestRamMb() * ramVariance;
+                        double complexity = sourceClient.getRequestComplexity() * compVariance;
+                        work = new Work(ram, complexity);
+                    }
                     requests.add(new Request(sourceClient.getName() + "-" + i, work, new Time(clock), sourceClient.getLocation()));
                 }
 
                 LoadBalancer lb = new LoadBalancer(new ArrayList<>(fleet), algo);
+                lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
                 Simulation sim = new Simulation(lb, requests, ReliabilityPolicy.standard());
+                sim.setPrintReportOnEnd(false);
                 sim.run();
                 SimulationStats stats = sim.getStats();
 

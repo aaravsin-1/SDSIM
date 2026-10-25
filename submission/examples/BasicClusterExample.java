@@ -30,9 +30,9 @@ public class BasicClusterExample {
 
         ArrayList<Server> cluster = new ArrayList<>(List.of(webNode, appNode));
 
-        // 3. Define workload demands
-        Work smallWork = new Work(15.0, 60.0);   // 15 MB RAM, 60 compute units (~0.018s duration)
-        Work heavyWork = new Work(50.0, 200.0);  // 50 MB RAM, 200 compute units (~0.062s duration)
+        // 3. Define workload demands (Reference-Clock Megacycles, RC-MC)
+        Work smallWork = new Work(15.0, 60.0);   // 15 MB RAM, 60 RC-MC (~0.0188s duration on 3.2 GHz core)
+        Work heavyWork = new Work(50.0, 200.0);  // 50 MB RAM, 200 RC-MC (~0.0625s duration on 3.2 GHz core)
 
         // 4. Create requests arriving over time
         ArrayList<Request> requests = new ArrayList<>();
@@ -46,6 +46,7 @@ public class BasicClusterExample {
 
         // 5. Select a load balancing algorithm and create the Load Balancer
         LoadBalancer lb = new LoadBalancer(cluster, new RoundRobinAlgorithm());
+        lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
 
         // 6. Execute Discrete Event Simulation
         Simulation sim = new Simulation(lb, requests);

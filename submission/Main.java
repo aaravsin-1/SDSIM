@@ -141,6 +141,7 @@ public class Main {
             new RoundRobinAlgorithm(),
             new WeightedRoundRobinAlgorithm(),
             new LeastConnectionsAlgorithm(),
+            new PeakEwmaP2CAlgorithm("P2C with Peak EWMA (SOTA)", 0.3, new Random(42)),
             new GeoProximityAlgorithm(),
             new ResourceAwareAlgorithm(),
             new RandomAlgorithm(12345)
@@ -156,6 +157,7 @@ public class Main {
             ArrayList<Request> requests = RequestHelper.createMultiRegionBenchmarkWorkload(requestCount);
 
             LoadBalancer lb = new LoadBalancer(cluster, algo);
+            lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
             Simulation sim = new Simulation(lb, requests);
 
             // Execute discrete event simulation

@@ -152,8 +152,8 @@ public class EnterpriseCapacityPlanner {
         System.out.println("  Traffic Model Formulation      : Closed User Model: X = N / (Z + R) -> ~14,285 req/s when R << Z");
         System.out.println("                                   Open Poisson Ingress: Exponential inter-arrivals with rate lambda = 14,285 req/s");
         System.out.printf("  Sustained Ingress Workload     : %,.0f requests/second (Nominal Load)%n", SUSTAINED_INGRESS_RPS);
-        System.out.printf("  Surge Capacity Target          : %,.0f requests/second (+40%% Peak Flash-Crowd Buffer)%n", PEAK_SURGE_RPS);
-        System.out.println("  Workload Complexity Units      : Mean 14.0 Megacycles (14M cycles at 3.5 GHz = 4.0 ms base CPU execution)");
+        System.out.println("  Workload Complexity Units      : Mean 13.135 RC-MC (Canonical Measured Mix: 50% Read, 30% CRUD, 20% Write)");
+        System.out.println("                                   13.135 MC at 3.5 GHz = 3.753 ms base CPU execution per request");
         System.out.println("  Global User Distribution       : 50% APAC (Mumbai), 25% Europe (Frankfurt), 25% Americas (US-West)");
         System.out.printf("  Production SLA Constraints     : P95 <= %.0f ms, P99 <= %.0f ms, Availability >= %.1f%%%n",
                 SLA_TARGET_P95_MS, SLA_TARGET_P99_MS, SLA_MIN_PASS_RATE);
@@ -234,18 +234,18 @@ public class EnterpriseCapacityPlanner {
 
         // Pre-generate traces once so all candidate architectures evaluate the exact same requests
         List<Request> sharedNominalTrace = WorkloadTrace.generateOpenTrace(
-                nominalRequests, SUSTAINED_INGRESS_RPS, WorkloadTrace.STANDARD_ENTERPRISE_MIX, geoMix, 42L
+                nominalRequests, SUSTAINED_INGRESS_RPS, WorkloadTrace.CANONICAL_MEASURED_MIX, geoMix, 42L
         );
 
         List<Request> sharedSurgeTrace = WorkloadTrace.generateOpenTrace(
-                surgeRequests, PEAK_SURGE_RPS, WorkloadTrace.STANDARD_ENTERPRISE_MIX, geoMix, 1042L
+                surgeRequests, PEAK_SURGE_RPS, WorkloadTrace.CANONICAL_MEASURED_MIX, geoMix, 1042L
         );
 
         // ------------------------------------------------------------------------------------
         // STEP 3: AUTOMATED SIMULATION BENCHMARK UNDER NOMINAL LOAD
         // ------------------------------------------------------------------------------------
         System.out.println("\n[STEP 3] RUNNING BENCHMARKS: NOMINAL STEADY-STATE (14,285 REQ/S FOR 50,000 USERS)");
-        System.out.println("  Evaluating pre-generated shared workload trace (70% Fast Read, 20% CRUD, 10% Heavy Write)...");
+        System.out.println("  Evaluating pre-generated shared workload trace (Canonical Measured Mix: 50% Read, 30% CRUD, 20% Write)...");
         System.out.println("--------------------------------------------------------------------------------------------------------------------");
 
         List<BenchmarkResult> nominalResults = new ArrayList<>();
@@ -322,10 +322,10 @@ public class EnterpriseCapacityPlanner {
     }
 
     private static BenchmarkResult runBenchmarkEvaluation(ArchitectureProfile arch, String testRegime, double targetRps, List<Request> sharedTrace) {
-        // Re-instantiate clean server nodes with fresh queues and memory
+        // Re-instantiate clean server nodes with fresh queues and memory while preserving CPU architecture profile and physical cores
         ArrayList<Server> freshFleet = new ArrayList<>();
         for (Server s : arch.fleet) {
-            freshFleet.add(new Server(s.name, s.L, Specs.standard(s.S.Ram.ram, s.clock_speed, s.n_cores), s.queueLimit));
+            freshFleet.add(new Server(s.name, s.L, new Specs(new RAM(s.S.Ram.ram), new CPU(s.S.Cpu.clockspeed, s.S.Cpu.cores, s.S.Cpu.physicalCores, s.S.Cpu.architectureProfile)), s.queueLimit));
         }
 
         LoadBalancer lb = new LoadBalancer(freshFleet, arch.algorithm);
@@ -335,6 +335,7 @@ public class EnterpriseCapacityPlanner {
         ArrayList<Request> requests = WorkloadTrace.cloneTrace(sharedTrace);
 
         Simulation sim = new Simulation(lb, requests);
+        sim.setPrintReportOnEnd(false);
         sim.run();
 
         return new BenchmarkResult(arch, testRegime, targetRps, sim.getStats(), requests, freshFleet);

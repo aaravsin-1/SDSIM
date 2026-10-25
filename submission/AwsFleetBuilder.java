@@ -18,7 +18,7 @@ public class AwsFleetBuilder {
      * - ap-southeast-1 (Singapore): ASEAN Gateway (c6i.32xlarge)
      * - ap-northeast-1 (Tokyo): East Asia Compute Hub (c6i.32xlarge)
      *
-     * Total Fleet: 3,072 vCPUs and ~9.2 Terabytes of RAM!
+     * Total Fleet: 3,584 vCPUs (1,792 physical cores) and ~9.2 Terabytes of RAM!
      */
     public static ArrayList<Server> buildHyperscaleFleet() {
         ArrayList<Server> fleet = new ArrayList<>();
@@ -63,9 +63,11 @@ public class AwsFleetBuilder {
      */
     public static void printFleetSummary(ArrayList<Server> fleet) {
         int totalCores = 0;
+        int totalPhysicalCores = 0;
         double totalRamMb = 0.0;
         for (Server s : fleet) {
             totalCores += s.n_cores;
+            totalPhysicalCores += s.S.Cpu.physicalCores;
             totalRamMb += s.S.Ram.ram;
         }
 
@@ -73,7 +75,7 @@ public class AwsFleetBuilder {
         System.out.println(" AMAZON HYPERSCALE MULTI-REGION FLEET INITIALIZED");
         System.out.println("==========================================================================================");
         System.out.printf("  Total EC2 Instances     : %10d nodes%n", fleet.size());
-        System.out.printf("  Total Compute Capacity  : %10d vCPU Cores%n", totalCores);
+        System.out.printf("  Total Compute Capacity  : %10d vCPUs (%d physical cores, Intel Ice Lake SMT)%n", totalCores, totalPhysicalCores);
         System.out.printf("  Total Memory Capacity   : %10.1f GB (%.2f TB) RAM%n", totalRamMb / 1024.0, totalRamMb / (1024.0 * 1024.0));
         System.out.printf("  Global Availability     : 6 AWS Regions (us-east-1, us-west-2, eu-central-1,%n" +
                           "                                           ap-south-1, ap-southeast-1, ap-northeast-1)%n");

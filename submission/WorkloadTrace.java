@@ -218,6 +218,13 @@ public class WorkloadTrace {
         return copy;
     }
 
+    public static Work sampleWork(List<TransactionMix> mix, Random rng) {
+        TransactionMix t = sampleMix(mix, rng);
+        double comp = Math.max(0.01, t.complexityMegacycles * Math.max(0.1, 1.0 + rng.nextGaussian() * 0.15));
+        double ram = Math.max(1.0, t.ramMb * Math.max(0.1, 1.0 + rng.nextGaussian() * 0.15));
+        return new Work(ram, comp);
+    }
+
     private static TransactionMix sampleMix(List<TransactionMix> mix, Random rng) {
         if (mix == null || mix.isEmpty()) return STANDARD_ENTERPRISE_MIX.get(0);
         double p = rng.nextDouble();

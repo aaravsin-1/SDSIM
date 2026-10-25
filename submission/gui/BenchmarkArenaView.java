@@ -35,6 +35,7 @@ public class BenchmarkArenaView extends BorderPane {
     private final CheckBox cbRr = new CheckBox("Round Robin");
     private final CheckBox cbWrr = new CheckBox("Weighted RR");
     private final CheckBox cbLc = new CheckBox("Least Connections");
+    private final CheckBox cbGeo = new CheckBox("Geo-Proximity");
     private final CheckBox cbP2c = new CheckBox("P2C with Peak EWMA (SOTA)");
     private final CheckBox cbHpx = new CheckBox("HPX Adaptive Work-Stealing (SOTA)");
     private final CheckBox cbPlgo = new CheckBox("Predictive Latency Gradient PLGO (SOTA)");
@@ -86,29 +87,31 @@ public class BenchmarkArenaView extends BorderPane {
         grid.setPadding(new Insets(12));
         grid.setStyle("-fx-background-color: #ffffff; -fx-border-color: #005a9c; -fx-border-width: 1;");
 
-        // Select all SOTA by default
+        // Select SOTA & Geo by default
         cbP2c.setSelected(true);
         cbHpx.setSelected(true);
         cbPlgo.setSelected(true);
+        cbGeo.setSelected(true);
         cbLc.setSelected(true);
         cbWrr.setSelected(false);
         cbRr.setSelected(false);
 
         VBox algosCol1 = new VBox(6, cbP2c, cbHpx, cbPlgo);
-        VBox algosCol2 = new VBox(6, cbLc, cbWrr, cbRr);
+        VBox algosCol2 = new VBox(6, cbGeo, cbLc, cbWrr, cbRr);
 
         grid.add(new Label("Select Algorithms:"), 0, 0);
         grid.add(algosCol1, 1, 0);
         grid.add(algosCol2, 2, 0);
 
         cbWorkload.getItems().addAll(
-                "Standard Web Mix (1,000 r/s, 64MB RAM, 100 cycles)",
-                "High-Concurrency Burst (3,500 r/s, 128MB RAM, 250 cycles)",
-                "Hardware Saturation Stress (8,000 r/s, 512MB RAM, 600 cycles)",
-                "Heavy AI / LLM Inference (1,500 r/s, 4,096MB RAM, 2,500 cycles)",
+                "Authoritative Enterprise Mix (4,000 r/s, 13.135 RC-MC Canonical)",
+                "Standard Web Mix (1,000 r/s, 64MB RAM, 14 RC-MC)",
+                "High-Concurrency Burst (3,500 r/s, 128MB RAM, 25 RC-MC)",
+                "Hardware Saturation Stress (8,000 r/s, 512MB RAM, 50 RC-MC)",
+                "Heavy AI / LLM Inference (1,500 r/s, 4,096MB RAM, 250 RC-MC)",
                 "Heterogeneous Chaos (Variable 32MB - 8GB RAM)"
         );
-        cbWorkload.setValue("Standard Web Mix (1,000 r/s, 64MB RAM, 100 cycles)");
+        cbWorkload.setValue("Authoritative Enterprise Mix (4,000 r/s, 13.135 RC-MC Canonical)");
 
         VBox paramBox = new VBox(8);
 
@@ -243,6 +246,7 @@ public class BenchmarkArenaView extends BorderPane {
         if (cbP2c.isSelected()) selectedAlgos.add(new PeakEwmaP2CAlgorithm("P2C with Peak EWMA", 0.3, new Random(42)));
         if (cbHpx.isSelected()) selectedAlgos.add(new HpxAdaptiveStealingAlgorithm("HPX Adaptive Work-Stealing", 2.0));
         if (cbPlgo.isSelected()) selectedAlgos.add(new PredictiveLatencyGradientAlgorithm("Predictive Latency Gradient (PLGO)"));
+        if (cbGeo.isSelected()) selectedAlgos.add(new GeoProximityAlgorithm());
         if (cbLc.isSelected()) selectedAlgos.add(new LeastConnectionsAlgorithm());
         if (cbWrr.isSelected()) selectedAlgos.add(new WeightedRoundRobinAlgorithm());
         if (cbRr.isSelected()) selectedAlgos.add(new RoundRobinAlgorithm());
@@ -264,62 +268,71 @@ public class BenchmarkArenaView extends BorderPane {
                     updateMessage("Running " + algo.getName() + "...");
                     updateProgress(i, totalSteps);
 
-                    // Build standard multi-region fleet for fair evaluation
+                    // Build standard multi-region AWS fleet with physical cores and SMT profiles
                     Server.resetIdCounter();
                     Request.resetIdCounter();
                     algo.reset();
 
                     ArrayList<Server> fleet = new ArrayList<>();
-                    fleet.add(new Server("Edge-Mumbai-01", Location.MUMBAI, Specs.entryTier(), 1000));
-                    fleet.add(new Server("Core-Mumbai-02", Location.MUMBAI, Specs.highPerformance(), 10000));
-                    fleet.add(new Server("EU-Frankfurt-01", Location.FRANKFURT, Specs.midTier(), 5000));
-                    fleet.add(new Server("APAC-Singapore-01", Location.SINGAPORE, Specs.midTier(), 5000));
+                    fleet.add(new Server("Edge-Mumbai-01", Location.MUMBAI, AwsInstanceType.C6I_4XLARGE.toSpecs(), 2500));
+                    fleet.add(new Server("Core-Mumbai-02", Location.MUMBAI, AwsInstanceType.C6I_16XLARGE.toSpecs(), 10000));
+                    fleet.add(new Server("EU-Frankfurt-01", Location.FRANKFURT, AwsInstanceType.C6I_8XLARGE.toSpecs(), 5000));
+                    fleet.add(new Server("APAC-Singapore-01", Location.SINGAPORE, AwsInstanceType.C6I_4XLARGE.toSpecs(), 5000));
 
-                    double arrivalRate = 1000.0;
-                    double baseRam = 64.0;
-                    double baseComplexity = 100.0;
                     String wName = cbWorkload.getValue();
-                    if (wName != null) {
-                        if (wName.contains("3,500")) {
-                            arrivalRate = 3500.0;
-                            baseRam = 128.0;
-                            baseComplexity = 250.0;
-                        } else if (wName.contains("8,000")) {
-                            arrivalRate = 8000.0;
-                            baseRam = 512.0;
-                            baseComplexity = 600.0;
-                        } else if (wName.contains("AI")) {
-                            arrivalRate = 1500.0;
-                            baseRam = 4096.0;
-                            baseComplexity = 2500.0;
-                        } else if (wName.contains("Chaos")) {
-                            arrivalRate = 4500.0;
+                    ArrayList<Request> reqs;
+
+                    if (wName != null && wName.contains("Authoritative")) {
+                        Map<Location, Double> geoDist = Map.of(Location.MUMBAI, 0.50, Location.FRANKFURT, 0.25, Location.SINGAPORE, 0.25);
+                        reqs = WorkloadTrace.generateOpenTrace(reqCount, 4000.0, WorkloadTrace.CANONICAL_MEASURED_MIX, geoDist, 42L);
+                    } else {
+                        double arrivalRate = 1000.0;
+                        double baseRam = 64.0;
+                        double baseComplexity = 14.0;
+                        if (wName != null) {
+                            if (wName.contains("3,500")) {
+                                arrivalRate = 3500.0;
+                                baseRam = 128.0;
+                                baseComplexity = 25.0;
+                            } else if (wName.contains("8,000")) {
+                                arrivalRate = 8000.0;
+                                baseRam = 512.0;
+                                baseComplexity = 50.0;
+                            } else if (wName.contains("AI")) {
+                                arrivalRate = 1500.0;
+                                baseRam = 4096.0;
+                                baseComplexity = 250.0;
+                            } else if (wName.contains("Chaos")) {
+                                arrivalRate = 4500.0;
+                            }
+                        }
+
+                        // Generate requests
+                        Random rng = new Random(42);
+                        reqs = new ArrayList<>(reqCount);
+                        double clock = 0.0;
+                        for (int r = 1; r <= reqCount; r++) {
+                            clock += (1.0 / arrivalRate);
+                            double ram, complexity;
+                            if (wName != null && wName.contains("Chaos")) {
+                                boolean isHeavy = rng.nextDouble() < 0.25;
+                                ram = isHeavy ? (4096.0 + rng.nextDouble() * 4096.0) : (32.0 + rng.nextDouble() * 256.0);
+                                complexity = isHeavy ? (50.0 + rng.nextDouble() * 100.0) : (5.0 + rng.nextDouble() * 20.0);
+                            } else {
+                                ram = baseRam * (0.8 + rng.nextDouble() * 0.4);
+                                complexity = baseComplexity * (0.8 + rng.nextDouble() * 0.4);
+                            }
+                            Location clientLoc = (r % 3 == 0) ? Location.FRANKFURT : Location.MUMBAI;
+                            Work work = new Work(ram, complexity);
+                            reqs.add(new Request("Req-" + r, work, new Time(clock), clientLoc));
                         }
                     }
 
-                    // Generate requests
-                    Random rng = new Random(42);
-                    ArrayList<Request> reqs = new ArrayList<>(reqCount);
-                    double clock = 0.0;
-                    for (int r = 1; r <= reqCount; r++) {
-                        clock += (1.0 / arrivalRate);
-                        double ram, complexity;
-                        if (wName != null && wName.contains("Chaos")) {
-                            boolean isHeavy = rng.nextDouble() < 0.25;
-                            ram = isHeavy ? (4096.0 + rng.nextDouble() * 4096.0) : (32.0 + rng.nextDouble() * 256.0);
-                            complexity = isHeavy ? (1500.0 + rng.nextDouble() * 2000.0) : (40.0 + rng.nextDouble() * 120.0);
-                        } else {
-                            ram = baseRam * (0.8 + rng.nextDouble() * 0.4);
-                            complexity = baseComplexity * (0.8 + rng.nextDouble() * 0.4);
-                        }
-                        Location clientLoc = (r % 3 == 0) ? Location.FRANKFURT : Location.MUMBAI;
-                        Work work = new Work(ram, complexity);
-                        reqs.add(new Request("Req-" + r, work, new Time(clock), clientLoc));
-                    }
-
-                    // Run discrete event simulation with realistic cloud reliability policy
+                    // Run discrete event simulation with realistic cloud reliability policy and calibrated WAN RTT
                     LoadBalancer lb = new LoadBalancer(fleet, algo);
+                    lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
                     Simulation sim = new Simulation(lb, reqs, ReliabilityPolicy.standard());
+                    sim.setPrintReportOnEnd(false);
                     sim.run();
                     SimulationStats stats = sim.getStats();
 

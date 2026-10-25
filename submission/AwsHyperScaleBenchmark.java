@@ -43,6 +43,7 @@ public class AwsHyperScaleBenchmark {
         // Define load balancing algorithms to evaluate
         List<LoadBalancingAlgorithm> algorithms = List.of(
             new GeoProximityAlgorithm(),
+            new PeakEwmaP2CAlgorithm("P2C with Peak EWMA (SOTA)", 0.3, new Random(42)),
             new LeastConnectionsAlgorithm(),
             new WeightedRoundRobinAlgorithm(),
             new ResourceAwareAlgorithm(),
@@ -66,6 +67,7 @@ public class AwsHyperScaleBenchmark {
             ArrayList<Request> workload = generateHeavyWorkload(requestCount, 1000000.0, stressTestMode);
 
             LoadBalancer lb = new LoadBalancer(fleet, algo);
+            lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
             Simulation sim = new Simulation(lb, workload);
 
             // Execute Discrete Event Simulation
@@ -88,7 +90,7 @@ public class AwsHyperScaleBenchmark {
         // 6 AWS regions with small buffer queue limits (e.g. 150 requests per server) and tighter RAM
         Location[] regions = { Location.US_EAST, Location.US_WEST, Location.FRANKFURT, Location.MUMBAI, Location.SINGAPORE, Location.TOKYO };
         for (Location loc : regions) {
-            Specs specs = Specs.standard(16384.0, 3500.0, 16); // 16 cores, 16GB RAM
+            Specs specs = AwsInstanceType.C6I_4XLARGE.toSpecs(); // 16 vCPUs (8 physical cores), 32GB RAM, Intel Ice Lake SMT
             fleet.add(new Server("aws-" + loc.name().toLowerCase() + "-edge-01", loc, specs, 150));
             fleet.add(new Server("aws-" + loc.name().toLowerCase() + "-edge-02", loc, specs, 150));
         }

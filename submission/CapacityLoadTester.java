@@ -93,10 +93,11 @@ public class CapacityLoadTester {
             double targetRate = Math.max(1000.0, report.theoreticalMaxReqPerSec * pct);
             int batchSize = Math.min(50000, Math.max(5000, (int) (targetRate * 0.25))); // 250ms traffic burst
 
-            // Rebuild fresh identical cluster for each test step
+            // Rebuild fresh identical cluster for each test step preserving physical cores and SMT profiles
             ArrayList<Server> stepCluster = new ArrayList<>();
             for (Server s : cluster) {
-                stepCluster.add(new Server(s.name, s.L, Specs.standard(s.S.Ram.ram, s.clock_speed, s.n_cores), s.queueLimit));
+                Specs freshSpecs = new Specs(new RAM(s.S.Ram.ram), new CPU(s.clock_speed, s.n_cores, s.S.Cpu.physicalCores, s.S.Cpu.architectureProfile));
+                stepCluster.add(new Server(s.name, s.L, freshSpecs, s.queueLimit));
             }
 
             // Generate workload at target rate
@@ -108,7 +109,9 @@ public class CapacityLoadTester {
             }
 
             LoadBalancer lb = new LoadBalancer(stepCluster, algo);
+            lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
             Simulation sim = new Simulation(lb, workload, ReliabilityPolicy.disabled());
+            sim.setPrintReportOnEnd(false);
             sim.run();
 
             SimulationStats stats = sim.getStats();
