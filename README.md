@@ -111,6 +111,7 @@ submission/
 ├── JsonConfigParser.java           # Zero-dependency JSON parser
 ├── UnitTests.java                  # Standalone automated unit test suite (43 tests + exhaustive suite)
 ├── PeakEwmaP2CAlgorithm.java       # SOTA Power of Two Choices with Peak EWMA
+├── RegionalTieredPeakEwmaP2CAlgorithm.java # Production-grade 2-Tier Anycast + Regional Peak-EWMA P2C
 ├── HpxAdaptiveStealingAlgorithm.java # SOTA ParalleX Adaptive Work-Stealing
 ├── PredictiveLatencyGradientAlgorithm.java # SOTA Predictive Latency Gradient (PLGO)
 ├── Unit.java                       # Custom test script example
@@ -123,7 +124,10 @@ submission/
 │   ├── CapacityPlanningExample.java      # Load testing & breaking point discovery
 │   ├── ParalleXAsyncExample.java         # Real-time multi-threaded async DAG
 │   ├── CustomAlgorithmExample.java       # Guide to writing custom algorithms
-│   └── SotaAlgorithmsExperiment.java     # Multi-regime empirical benchmark
+│   ├── SotaAlgorithmsExperiment.java     # Multi-regime empirical benchmark
+│   ├── EnterpriseCapacityPlanner.java    # 50,000 active user launch sizing
+│   ├── EcommerceGlobalCapacityPlanner.java # 100,000 shoppers, 35k req/s iterative architecture sizing
+│   └── HttpEndToEndValidationExperiment.java # Real HTTP/1.1 service & reverse proxy socket validation
 ├── TESTING_README.md               # Complete handbook for custom testing & experiments
 └── README.md                       # Complete documentation
 ```
@@ -157,8 +161,16 @@ Every script in `submission/examples/` is fully standalone with its own `main()`
 | [`ParalleXAsyncExample.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/ParalleXAsyncExample.java) | Real-time multi-threaded execution (`ParallelExLoadBalancer`) with thread pool workers, active messaging, and DAG futures. | `java -cp bin submission.examples.ParalleXAsyncExample` |
 | [`CustomAlgorithmExample.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/CustomAlgorithmExample.java) | Step-by-step tutorial on implementing `LoadBalancingAlgorithm` by creating the "Power of Two Choices" (P2C) strategy. | `java -cp bin submission.examples.CustomAlgorithmExample` |
 | [`SotaAlgorithmsExperiment.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/SotaAlgorithmsExperiment.java) | State-of-the-Art research: Envoy P2C-EWMA vs. HPX Adaptive Work-Stealing vs. Predictive Latency Gradient (PLGO). | `java -cp bin submission.examples.SotaAlgorithmsExperiment` |
+| [`EnterpriseCapacityPlanner.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/EnterpriseCapacityPlanner.java) | Architectural sizing for 50,000 active users comparing Monolith, Micro-Fleet, and Geo-Distributed designs. | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.EnterpriseCapacityPlanner` |
+| [`EcommerceGlobalCapacityPlanner.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/EcommerceGlobalCapacityPlanner.java) | Amazon-scale e-commerce sizing for 100,000 shoppers (35k req/s surge) with iterative 3-stage architecture evolution. | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.EcommerceGlobalCapacityPlanner` |
+| [`HttpEndToEndValidationExperiment.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/HttpEndToEndValidationExperiment.java) | End-to-end validation comparing physical loopback HTTP services and reverse proxy load balancing vs. JPLB DES. | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.HttpEndToEndValidationExperiment` |
 
 ---
+
+## Architectural Case Studies & Real-World Walkthroughs
+
+- **[Architectural Walkthrough: Sizing a 50,000-User Launch with JPLB](file:///home/varaa/Documents/a_Coding/JPLB/USER_STORY.md):** Evaluates three 256-vCPU cloud architectures, analyzing how transatlantic and transpacific speed-of-light delays dominate tail latency.
+- **[Global E-Commerce Platform Sizing & End-to-End HTTP Validation](file:///home/varaa/Documents/a_Coding/JPLB/ECOMMERCE_CASE_STUDY.md):** 100,000-shopper promotional launch sizing across 3 iterative architectures, validated end-to-end against real physical HTTP services and reverse proxy socket routing.
 
 ## How to Compile & Run
 

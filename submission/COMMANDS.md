@@ -16,6 +16,8 @@ Complete reference handbook containing all commands to compile, test, benchmark,
 | **Run Interactive CLI Menu** | `java -cp "bin:lib/*:lib/javafx/*" submission.Main` |
 | **Run SOTA Algorithm Experiment** | `java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.SotaAlgorithmsExperiment` |
 | **Run Enterprise Capacity Planner** | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.EnterpriseCapacityPlanner` |
+| **Run E-Commerce Capacity Planner (100k Users)** | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.EcommerceGlobalCapacityPlanner` |
+| **Run End-to-End HTTP Service Validation** | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.HttpEndToEndValidationExperiment` |
 | **Run Model Validation Experiment** | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.ModelValidationExperiment` |
 | **Run AWS Hyperscale 1M req/s Benchmark** | `java -cp "bin:lib/*:lib/javafx/*" submission.AwsHyperScaleBenchmark` |
 | **Clean Build Artifacts** | `rm -rf bin/*` |
@@ -217,6 +219,23 @@ java -cp "bin:lib/*:lib/javafx/*" submission.examples.ModelValidationExperiment
 Runs N closed-loop users (think time Z) against the real CPU kernels on a local worker pool, then the same users in the simulator (raw and calibrated to the measured service time). Reports throughput/latency errors, a Little's-law check, and the maximum users meeting a P95 SLA. Optional args: `[workers] [thinkMs] [slaP95Ms]` (defaults: physical cores, 100, 40):
 ```bash
 java -cp "bin:lib/*:lib/javafx/*" submission.examples.ConcurrentUserCapacityExperiment
+```
+
+### Example 13: E-Commerce Global Capacity Planner & Iterative Architecture Sizing
+Simulates a global retail platform (Amazon-scale e-commerce website) preparing for a peak flash promotional event with 100,000 concurrent active shoppers (25,000 req/s sustained, 35,000 req/s surge). Iteratively designs and compares three architectures sharing an identical $15,885/month budget (512 vCPUs / 256 physical cores):
+1. **Centralized Monolith:** 8x c6i.16xlarge in US-East (fails SLA due to trans-oceanic fiber RTT).
+2. **Multi-Region Edge Compute with Synchronous DB Writes:** 16x c6i.8xlarge across 5 regions (fast reads, but checkout writes stall on cross-region DB round-trips).
+3. **Tiered Edge-Gateway Architecture with Local Read-Replicas, Asynchronous Order Ingest & SOTA Peak-EWMA P2C:** Universal SLA compliance (P99 <= 11.72 ms under surge, 100% pass rate).
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.EcommerceGlobalCapacityPlanner
+```
+
+### Example 14: End-to-End Real HTTP Service & Reverse Proxy Validation
+Validates the JPLB discrete-event simulation engine against physical HTTP services driven by real concurrent HTTP client connections over loopback TCP sockets:
+1. **Stage 1 (Single Node):** Real `HttpServer` (4 worker threads, 12 concurrent `HttpClient` virtual clients) vs. 1-node DES simulation. Analyzes physical TCP framing and kernel context-switch latency floors.
+2. **Stage 2 (3-Node Cluster Behind Reverse Proxy):** 3 real HTTP backends routed by a dedicated HTTP Reverse Proxy / Load Balancer implementing dynamic Least Connections and Round Robin. Verifies cluster throughput prediction within 9.12% error and exact routing distribution symmetry.
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.HttpEndToEndValidationExperiment
 ```
 
 ---
