@@ -169,8 +169,8 @@ Every script in `submission/examples/` is fully standalone with its own `main()`
 
 ## Architectural Case Studies & Real-World Walkthroughs
 
-- **[Architectural Walkthrough: Sizing a 50,000-User Launch with JPLB](file:///home/varaa/Documents/a_Coding/JPLB/USER_STORY.md):** Evaluates three 256-vCPU cloud architectures, analyzing how transatlantic and transpacific speed-of-light delays dominate tail latency.
-- **[Global E-Commerce Platform Sizing & End-to-End HTTP Validation](file:///home/varaa/Documents/a_Coding/JPLB/ECOMMERCE_CASE_STUDY.md):** 100,000-shopper promotional launch sizing across 3 iterative architectures, validated end-to-end against real physical HTTP services and reverse proxy socket routing.
+- **[Architectural Walkthrough: Sizing a 50,000-User Launch with JPLB (User Story 1)](file:///home/varaa/Documents/a_Coding/JPLB/USER_STORY.md):** Evaluates three 256-vCPU cloud architectures, analyzing how transatlantic and transpacific speed-of-light delays dominate tail latency.
+- **[Global E-Commerce Platform Sizing & End-to-End HTTP Validation (User Story 2)](file:///home/varaa/Documents/a_Coding/JPLB/USER_STORY_2.md):** 100,000-shopper promotional launch sizing across 3 iterative architectures, validated end-to-end against real physical HTTP services and reverse proxy socket routing (also available as [`ECOMMERCE_CASE_STUDY.md`](file:///home/varaa/Documents/a_Coding/JPLB/ECOMMERCE_CASE_STUDY.md)).
 
 ## How to Compile & Run
 
