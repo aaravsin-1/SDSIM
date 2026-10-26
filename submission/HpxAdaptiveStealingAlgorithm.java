@@ -9,7 +9,7 @@ import java.util.*;
  * 1. Tracks queue sojourn saturation ratio: (inFlightRequests / coreCount).
  * 2. If a local edge server begins to accumulate backlog beyond its saturation threshold,
  *    work is proactively "stolen" or migrated to higher-capacity core datacenters.
- * 3. Incorporates active backpressure: Exponentially scales cost as server buffer approaches
+ * 3. Incorporates active backpressure: Quadratically scales cost as server buffer approaches
  *    maximum queue capacity to prevent dropped connections.
  */
 public class HpxAdaptiveStealingAlgorithm implements LoadBalancingAlgorithm {
@@ -63,7 +63,7 @@ public class HpxAdaptiveStealingAlgorithm implements LoadBalancingAlgorithm {
                 stealingPenalty = (queueRatio - stealThresholdRatio) * 0.100; // 100ms penalty per saturation unit
             }
 
-            // 5. Active Backpressure: As backlog approaches limit, cost spikes exponentially
+            // 5. Active Backpressure: Above 70% buffer use, cost grows quadratically with utilization
             double bufferUtilization = (double) committedLoad / Math.max(1, s.queueLimit);
             double backpressurePenalty = (bufferUtilization > 0.70) ? Math.pow(bufferUtilization * 10.0, 2) * 0.01 : 0.0;
 

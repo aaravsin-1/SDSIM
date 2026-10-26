@@ -14,10 +14,25 @@ public class UnitTests {
     private static int testsPassed = 0;
 
     public static void main(String[] args) {
-        runAll();
+        if (!runAll()) {
+            System.exit(1);
+        }
     }
 
+    /**
+     * Runs the suite against a throwaway SQLite database so the user's jplb.db
+     * (saved topology, fleet and benchmark history) is never cleared or overwritten.
+     */
     public static boolean runAll() {
+        DatabaseManager previous = DatabaseManager.swapInstance(DatabaseManager.createTemporary());
+        try {
+            return runAllTests();
+        } finally {
+            DatabaseManager.swapInstance(previous);
+        }
+    }
+
+    private static boolean runAllTests() {
         testsRun = 0;
         testsPassed = 0;
 
@@ -107,7 +122,8 @@ public class UnitTests {
     }
 
     private static void testServerMultiCoreBatchSchedule() {
-        Specs specs = Specs.standard(1000.0, 1000.0, 4); // 1000 MHz, 4 cores
+        // 1000 MHz, 4 physical cores (no SMT siblings, so no hyperthreading slowdown)
+        Specs specs = new Specs(new RAM(1000.0), new CPU(1000.0, 4, 4));
         Server server = new Server(Location.MUMBAI, specs);
 
         // 4 requests of 100 complexity each = 0.1s each. Since 4 cores, duration should be ~0.1s total

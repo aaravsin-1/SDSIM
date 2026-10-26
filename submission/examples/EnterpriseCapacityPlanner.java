@@ -89,7 +89,7 @@ public class EnterpriseCapacityPlanner {
             this.p95Ms = stats.p95Latency * 1000.0;
             this.p99Ms = stats.p99Latency * 1000.0;
             this.completed = stats.totalCompleted;
-            this.dropped = stats.totalDroppedRam + stats.totalDroppedQueue + stats.totalDroppedTimeout;
+            this.dropped = stats.getTotalDropped();
             this.passRate = requests.size() > 0 ? (stats.totalCompleted * 100.0 / requests.size()) : 100.0;
 
             double cpuSum = 0.0;
@@ -97,7 +97,7 @@ public class EnterpriseCapacityPlanner {
                 cpuSum = stats.serverStats.stream().mapToDouble(s -> s.utilizationPercent).average().orElse(0.0);
             }
             this.avgCpuPercent = cpuSum;
-            this.meetsSla = (p99Ms <= SLA_TARGET_P99_MS) && (passRate >= SLA_MIN_PASS_RATE);
+            this.meetsSla = (p95Ms <= SLA_TARGET_P95_MS) && (p99Ms <= SLA_TARGET_P99_MS) && (passRate >= SLA_MIN_PASS_RATE);
 
             // Compute regional P99 latencies
             Map<Location, List<Double>> regionalLats = new HashMap<>();
@@ -174,7 +174,7 @@ public class EnterpriseCapacityPlanner {
                 "Arch A: Central Monolith",
                 "4x 64-vCPU / 32 physical cores c6i.16xlarge (Mumbai Central)",
                 fleetA,
-                4 * 2188.0, // $8,752/mo
+                AwsInstanceType.C6I_16XLARGE.getMonthlyCostUsd(4),
                 new LeastConnectionsAlgorithm()
         );
 
@@ -187,7 +187,7 @@ public class EnterpriseCapacityPlanner {
                 "Arch B: Central Micro-Fleet",
                 "32x 8-vCPU / 4 physical cores c6i.2xlarge (Mumbai Scale-Out)",
                 fleetB,
-                32 * 245.0, // $7,840/mo
+                AwsInstanceType.C6I_2XLARGE.getMonthlyCostUsd(32),
                 new LeastConnectionsAlgorithm()
         );
 
@@ -209,7 +209,7 @@ public class EnterpriseCapacityPlanner {
                 "Arch C: Geo-Distributed Fleet",
                 "16x 16-vCPU / 8 physical cores c6i.4xlarge (8x Mumbai, 4x Frankfurt, 4x US-West)",
                 fleetC,
-                16 * 490.0, // $7,840/mo
+                AwsInstanceType.C6I_4XLARGE.getMonthlyCostUsd(16),
                 new GeoProximityAlgorithm()
         );
 
@@ -304,17 +304,32 @@ public class EnterpriseCapacityPlanner {
             System.out.printf("  Selected Topology  : %s%n", winningArch.topologyDescription);
             System.out.printf("  Monthly Cloud Cost : $%,.0f / month ($%,.2f per million requests processed)%n",
                     winningArch.monthlyCostUsd, (winningArch.monthlyCostUsd / (SUSTAINED_INGRESS_RPS * 3600 * 24 * 30 / 1e6)));
-            System.out.println("\n  Architectural Rationale:");
-            System.out.println("  1. Latency Physics (The Optical Fiber Advantage):");
-            System.out.println("     - Arch A & B centralized all servers in Mumbai. European and US users experienced calibrated 115-195 ms");
-            System.out.println("       WAN RTT, causing P95 and P99 latency to hit ~198-203 ms and breaching the <40ms P95 and <60ms P99 SLAs.");
-            System.out.println("     - Arch C placed nodes directly inside Frankfurt and US-West, eliminating cross-continental WAN hops and");
-            System.out.println("       bringing P50, P95, and P99 latencies down to ~4.1-10.1 ms (over 95% latency reduction).");
+            System.out.println("\n  Architectural Rationale (computed from this run):");
+            BenchmarkResult winNom = nominalResults.get(candidateArchitectures.indexOf(winningArch));
+            BenchmarkResult winSrg = surgeResults.get(candidateArchitectures.indexOf(winningArch));
+            System.out.println("  1. Latency:");
+            for (int i = 0; i < candidateArchitectures.size(); i++) {
+                BenchmarkResult nom = nominalResults.get(i);
+                System.out.printf("     - %-30s nominal P95 %7.2f ms, P99 %7.2f ms (APAC %.2f / EU %.2f / US %.2f ms)%s%n",
+                        nom.arch.name, nom.p95Ms, nom.p99Ms, nom.apacP99Ms, nom.europeP99Ms, nom.americasP99Ms,
+                        nom.arch == winningArch ? "  <- winner" : "");
+            }
+            System.out.printf("     SLA targets: P95 <= %.0f ms, P99 <= %.0f ms, pass rate >= %.1f%%.%n",
+                    SLA_TARGET_P95_MS, SLA_TARGET_P99_MS, SLA_MIN_PASS_RATE);
             System.out.println("  2. Surge Resilience:");
-            System.out.printf("     - Under peak 20,000 req/s flash surge, Arch C maintained 100.0%% delivery with zero dropped requests.%n");
+            System.out.printf("     - Under the %,.0f req/s surge, %s delivered %.2f%% of requests (%,d dropped), P99 %.2f ms.%n",
+                    PEAK_SURGE_RPS, winningArch.name, winSrg.passRate, winSrg.dropped, winSrg.p99Ms);
             System.out.println("  3. Financial Efficiency:");
-            System.out.println("     - Arch C matches the identical budget of the micro-fleet ($7,840/mo) while saving $912/mo compared to the");
-            System.out.println("       centralized monolithic boxes.");
+            for (ArchitectureProfile ap : candidateArchitectures) {
+                if (ap == winningArch) continue;
+                double delta = ap.monthlyCostUsd - winningArch.monthlyCostUsd;
+                if (Math.abs(delta) < 0.5) {
+                    System.out.printf("     - vs %-28s: same monthly cost ($%,.0f)%n", ap.name, ap.monthlyCostUsd);
+                } else {
+                    System.out.printf("     - vs %-28s: %s $%,.0f/month%n", ap.name, delta > 0 ? "saves" : "costs an extra", Math.abs(delta));
+                }
+            }
+            System.out.printf("     (Nominal throughput delivered by the winner: %,.0f req/s)%n", winNom.measuredThroughput);
         } else {
             System.out.println("  None of the architectures met 100% of the SLA. Sizing upward recommended.");
         }
@@ -328,6 +343,7 @@ public class EnterpriseCapacityPlanner {
             freshFleet.add(new Server(s.name, s.L, new Specs(new RAM(s.S.Ram.ram), new CPU(s.S.Cpu.clockspeed, s.S.Cpu.cores, s.S.Cpu.physicalCores, s.S.Cpu.architectureProfile)), s.queueLimit));
         }
 
+        arch.algorithm.reset(); // Shared across regimes; start each evaluation from a clean state
         LoadBalancer lb = new LoadBalancer(freshFleet, arch.algorithm);
         lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
 

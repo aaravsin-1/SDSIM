@@ -86,14 +86,30 @@ public class Server {
     }
 
     /**
-     * Checks if the server can accept an incoming request into its backlog.
+     * Number of requests committed to this server: in transit, queued, or executing.
+     * Falls back to backlog + active when requests were placed directly (e.g. in unit tests).
+     */
+    public int currentLoad() {
+        return Math.max(inFlightRequests, activeCount() + backlog());
+    }
+
+    /**
+     * Whether the server is administratively in service (not OFFLINE / DRAINING / DOWN).
+     */
+    public boolean isOnline() {
+        return status == null
+                || !(status.equalsIgnoreCase("OFFLINE") || status.equalsIgnoreCase("DRAINING") || status.equalsIgnoreCase("DOWN"));
+    }
+
+    /**
+     * Checks if the server can accept an incoming request: it must be online and either have
+     * room in its backlog or an idle core to start the request immediately.
+     * Has no side effects, so routing algorithms may probe it freely.
      */
     public synchronized boolean canAccept(Request r) {
-        if (backlogQueue.size() >= queueLimit) {
-            status = "QUEUE_FULL";
-            return false;
-        }
-        return true;
+        if (!isOnline()) return false;
+        if (backlogQueue.size() < queueLimit) return true;
+        return backlogQueue.isEmpty() && S.Cpu.hasIdleCore();
     }
 
     /**
@@ -129,85 +145,51 @@ public class Server {
 
     /**
      * Parallel multi-core batch scheduling algorithm.
-     * Calculates total elapsed processing time when a batch of requests arrives at once,
-     * scheduling across n_cores using continuous minimum-duration core replenishment.
+     * Runs a batch of requests that all arrive at t = 0 through n_cores in FIFO order: each request
+     * starts when a core frees up, holds its RAM only while executing, and is dropped (OOM) if its
+     * RAM cannot be allocated when it starts. Returns the makespan (time the last request finishes).
      */
     public double schedule(List<Request> batch) {
         if (batch == null || batch.isEmpty()) return 0.0;
-        int n_request = batch.size();
-        double processing_time = 0.0;
 
-        if (n_request > n_cores) {
-            double[] durations = new double[n_request];
-            for (int i = 0; i < n_request; i++) {
-                durations[i] = doWork(batch.get(i).unit);
-                batch.get(i).markStarted(0.0);
+        record Running(double endTime, Request request) {}
+        PriorityQueue<Running> running = new PriorityQueue<>(Comparator.comparingDouble(Running::endTime));
+        double now = 0.0;
+        double makespan = 0.0;
+
+        for (Request r : batch) {
+            totalReceived++;
+            if (running.size() >= n_cores) {
+                Running done = running.poll();
+                now = done.endTime();
+                finishBatchRequest(done.request(), done.endTime());
             }
-
-            int k = n_cores;
-            List<Double> cores_working = new ArrayList<>();
-            for (int i = 0; i < n_cores; i++) {
-                cores_working.add(durations[i]);
+            if (!S.Ram.allocate(r.unit.ram)) {
+                status = "RAM Overload";
+                totalFailedRam++;
+                r.markDropped(RequestStatus.DROPPED_RAM_OVERLOAD, now);
+                continue;
             }
-
-            while (k < n_request) {
-                // Find minimum duration among currently active cores
-                int pos = 0;
-                double min = cores_working.get(0);
-                for (int i = 0; i < n_cores; i++) {
-                    double curr_dur = cores_working.get(i);
-                    if (curr_dur < min) {
-                        min = curr_dur;
-                        pos = i;
-                    }
-                }
-
-                processing_time += min;
-
-                // Decrement elapsed time from all running cores
-                for (int i = 0; i < cores_working.size(); i++) {
-                    cores_working.set(i, cores_working.get(i) - min);
-                }
-
-                // Core at 'pos' finished; assign next request
-                finishWork(batch.get(k - n_cores).unit);
-                cores_working.set(pos, durations[k]);
-                k++;
-            }
-
-            // Finish remaining cores
-            double maxRemaining = 0.0;
-            for (double remaining : cores_working) {
-                maxRemaining = Math.max(maxRemaining, remaining);
-            }
-            processing_time += maxRemaining;
-
-            // Free remaining batch work
-            for (int i = Math.max(0, n_request - n_cores); i < n_request; i++) {
-                finishWork(batch.get(i).unit);
-                batch.get(i).markCompleted(processing_time);
-            }
-
-            totalCompleted += n_request;
-        } else {
-            // Batch fits entirely inside available cores
-            double max = 0.0;
-            for (Request r : batch) {
-                double duration = doWork(r.unit);
-                r.markStarted(0.0);
-                r.markCompleted(duration);
-                finishWork(r.unit);
-                if (duration > max) {
-                    max = duration;
-                }
-                totalCompleted++;
-            }
-            processing_time = max;
+            S.Cpu.acquireCore();
+            double duration = S.Cpu.calculateDuration(r.unit.complexity);
+            r.markStarted(now);
+            totalCoreBusyTime += duration;
+            running.add(new Running(now + duration, r));
+            makespan = Math.max(makespan, now + duration);
         }
+        while (!running.isEmpty()) {
+            Running done = running.poll();
+            finishBatchRequest(done.request(), done.endTime());
+        }
+        available_ram = S.Ram.getAvailableRam();
+        return makespan;
+    }
 
-        totalReceived += n_request;
-        totalCoreBusyTime += processing_time;
-        return processing_time;
+    private void finishBatchRequest(Request r, double endTime) {
+        S.Cpu.releaseCore();
+        S.Ram.free(r.unit.ram);
+        r.markCompleted(endTime);
+        totalCompleted++;
     }
 
     /**

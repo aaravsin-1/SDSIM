@@ -77,7 +77,7 @@ public class AwsHyperScaleBenchmark {
             SimulationStats stats = sim.getStats();
             results.add(stats);
 
-            int drops = stats.totalDroppedRam + stats.totalDroppedQueue;
+            int drops = stats.getTotalDropped();
             System.out.printf("Done in %d ms (Virtual Time: %.4fs, P99: %.4fs, Completed: %d, Drops: %d)%n",
                     wallClockMs, stats.totalSimTimeSeconds, stats.p99Latency, stats.totalCompleted, drops);
         }
@@ -185,7 +185,7 @@ public class AwsHyperScaleBenchmark {
         System.out.println("  Rankings Across All Algorithms (Ranked by Production SLA Composite Score):");
         for (int i = 0; i < ranked.size(); i++) {
             ScoredAlgorithm sa = ranked.get(i);
-            int drops = sa.stats().totalDroppedRam + sa.stats().totalDroppedQueue;
+            int drops = sa.stats().getTotalDropped();
             System.out.printf("    #%d %-32s Score: %5.1f/100 | P99: %7.4fs | Avg: %7.4fs | Drops: %d%n",
                     (i + 1),
                     sa.stats().algorithmName,
@@ -195,11 +195,14 @@ public class AwsHyperScaleBenchmark {
                     drops);
         }
         System.out.println("------------------------------------------------------------------------------------------------------------------------------------------");
-        System.out.println("  Key Architectural Takeaways:");
-        System.out.println("    1. Geo-Proximity (Latency-Aware): Delivers lowest network propagation delay by keeping traffic inside the nearest AWS Region.");
-        System.out.println("    2. Least Connections & Resource-Aware: Provide the lowest P99 Tail Latency by actively preventing queue hotspots across EC2 nodes.");
-        System.out.println("    3. Capacity & Drops: Under saturated burst conditions, Least Connections and Resource-Aware protect the fleet with fewer drops.");
-        System.out.println("    4. Round Robin & Random: Suffer from higher tail latency (P99) and uncoordinated server drops under 1M req/s load.");
+        SimulationStats fewestDrops = results.stream().min(Comparator.comparingInt(SimulationStats::getTotalDropped)).orElse(results.getFirst());
+        SimulationStats worstP99 = results.stream().max(Comparator.comparingDouble(s -> s.p99Latency)).orElse(results.getFirst());
+        System.out.println("  Key Takeaways (computed from this run):");
+        System.out.printf("    1. Lowest P99 tail latency : %s (%.4f s)%n", bestP99.algorithmName, bestP99.p99Latency);
+        System.out.printf("    2. Lowest average latency  : %s (%.4f s)%n", bestAvg.algorithmName, bestAvg.avgTotalLatency);
+        System.out.printf("    3. Fewest dropped requests : %s (%,d drops)%n", fewestDrops.algorithmName, fewestDrops.getTotalDropped());
+        System.out.printf("    4. Highest P99 tail latency: %s (%.4f s, %.1fx the best)%n",
+                worstP99.algorithmName, worstP99.p99Latency, worstP99.p99Latency / Math.max(1e-9, bestP99.p99Latency));
         System.out.println("==========================================================================================================================================\n");
     }
 }

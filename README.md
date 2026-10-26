@@ -14,30 +14,32 @@ A high-performance discrete-event network simulator and multi-threaded load bala
 2. **Realistic Cloud Failure & Reliability Engine (`ReliabilityPolicy.java`, `RequestStatus.java`)**
    - **Queue Buffer Overflow (`DROPPED_BACKLOG_FULL`):** Drops requests when server listen queues saturate (HTTP 429 / 502).
    - **Memory Exhaustion (`DROPPED_RAM_OVERLOAD`):** Drops requests when active memory demands exceed physical RAM (HTTP 503 / OOMKilled).
-   - **Client Gateway Timeout (`DROPPED_TIMEOUT`):** Drops stale requests waiting in queue longer than `timeoutSeconds` (HTTP 504).
-   - **Client Retries & Retry Storms:** Configurable automatic retries with exponential/linear backoff, simulating real cloud cascading failure dynamics.
+   - **Client Gateway Timeout (`DROPPED_TIMEOUT`):** End-to-end client deadline (HTTP 504): a request whose response has not reached the client within `timeoutSeconds` of being sent is abandoned, whether it is in transit, queued, executing, or its response is still on the wire. Queued requests are removed at the deadline; work already executing finishes on the server as orphaned work.
+   - **Client Retries & Retry Storms:** Configurable automatic retries with a fixed backoff, sent at drop time + backoff. Retries are reported as extra attempts; the report also shows the logical success rate per original request.
    - **Toggleable via Clean Class Design:** Use `ReliabilityPolicy.disabled()` for pure ideal queuing or `ReliabilityPolicy.builder()` to configure timeouts and retries.
 
 3. **Amazon AWS Hyperscale Multi-Region Architecture (`AwsInstanceType.java`, `AwsFleetBuilder.java`)**
    - Real-world EC2 instance families: `c6i.large` up to `c6i.32xlarge` (128 vCPUs), `m6i.32xlarge` (512 GB RAM), and `r6i.32xlarge` (1 TB RAM).
-   - Multi-region fleet across 6 AWS Regions (`us-east-1`, `us-west-2`, `eu-central-1`, `ap-south-1`, `ap-southeast-1`, `ap-northeast-1`) totaling **3,072 vCPUs** and **9.2 Terabytes of RAM**.
-   - Handles simulated arrival rates of **1,000,000 requests/second**.
+   - Multi-region fleet across 6 AWS Regions (`us-east-1`, `us-west-2`, `eu-central-1`, `ap-south-1`, `ap-southeast-1`, `ap-northeast-1`) totaling **28 instances, 3,584 vCPUs (1,792 physical cores)** and **9 TiB of RAM**.
+   - Simulates bursts arriving at **1,000,000 requests/second** (e.g. 50,000 requests over 50 ms of virtual time).
 
 4. **Geographical & Network Propagation Layer (`Location.java`)**
    - Real-world coordinates (Mumbai, Delhi, Bengaluru, Hyderabad, Chennai, Singapore, Frankfurt, Tokyo, US-East, US-West).
    - **Haversine formula** great-circle distance calculation.
-   - Optical fiber propagation delay ($\approx 200,000 \text{ km/s}$) + routing jitter modeling realistic WAN network hops.
+   - Optical fiber propagation delay ($\approx 200,000 \text{ km/s}$) + fixed 2 ms routing overhead (`GEODESIC_PROPAGATION`), or documented regional RTTs (`CALIBRATED_RTT`).
+   - Both the request leg (client to server) and the response leg (server to client) are charged, so total latency includes a full round trip.
 
 5. **Physical Server Modeling (`Server.java`, `CPU.java`, `RAM.java`, `Specs.java`)**
    - **CPU**: Multi-core concurrency, clock speed (MHz/GHz), parallel batch duration:
-     $$\text{duration} = \frac{\text{complexity}}{\text{clockSpeed}}$$
+     $$\text{duration} = \frac{\text{complexity}}{\text{clockSpeed}} \times \text{smtSlowdown}$$
+     `cores` are vCPUs. When more vCPUs are busy than there are physical cores, sibling hyperthreads share a core and each runs up to $2/\gamma$ slower ($\gamma$ = SMT throughput gain, 1.30 by default). `Specs.standard(...)` / `new CPU(clock, cores)` assume `cores / 2` physical cores; use `new CPU(clock, cores, cores)` or a gain of 1.0 for no SMT.
    - **RAM**: Dynamic allocation per request, memory leak / overload protection with HTTP 503/OOM drop detection.
    - **Backlog**: Configurable queue capacities with queue overflow protection.
 
-6. **6 Pluggable Load Balancing Strategies (`LoadBalancingAlgorithm.java`)**
+6. **9 Pluggable Load Balancing Strategies (`LoadBalancingAlgorithm.java`)**: the 6 classic strategies below plus 3 research strategies (P2C with Peak EWMA, HPX Adaptive Work-Stealing, Predictive Latency Gradient)
    - **Round Robin**: Sequential cyclic distribution.
    - **Weighted Round Robin**: Proportionally routes based on server compute weight ($C \times \text{GHz}$).
-   - **Least Connections**: Dynamically routes to the server with fewest active + queued requests.
+   - **Least Connections**: Dynamically routes to the server with the fewest committed requests (in transit + queued + executing).
    - **Geo-Proximity (Latency-Aware)**: Routes traffic to the geographically closest data center.
    - **Resource-Aware (Headroom)**: Dynamic composite scoring of idle CPU cores, free RAM, and queue headroom.
    - **Random (Baseline)**: Baseline stochastic benchmark.
@@ -60,12 +62,14 @@ A high-performance discrete-event network simulator and multi-threaded load bala
 10. **Unit 5: Scientific JavaFX Desktop Studio (`submission.gui`)**
     - High-precision dark theme ("Obsidian Lab") inspired by **GNS3**, **Hardware Load Balancer Appliances**, and **Grafana Observability**.
     - **GNS3 Topology Studio (`TopologyCanvasView`)**: Interactive draggable nodes, CAD grid canvas, live link delays, animated data packets, and CPU utilization bars.
-    - **JPLB Fleet Manager (`FleetManagerView`)**: Physical appliance HUD (Fan RPM, CPU Temp, Ethernet port LEDs), server table, and SQLite CRUD form with input validation and `Alert` dialogs.
+    - **JPLB Fleet Manager (`FleetManagerView`)**: Appliance-style HUD (fan RPM and temperatures are derived from load by a simple thermal model, not measured; Ethernet port LEDs), server table, and SQLite CRUD form with input validation and `Alert` dialogs.
     - **Grafana Observability Dashboard (`GrafanaDashboardView`)**: High-density KPI metric cards, JavaFX `LineChart` for throughput time series, and `BarChart` for latency percentiles and CPU distribution.
     - **Benchmark Arena (`BenchmarkArenaView`)**: Background worker threads (`Task`), live progress bar, and SQLite transactional log inspection.
 
-11. **Automated Unit Test Suite (`UnitTests.java`)**
-    - **43 automated test assertions** validating physics, math, monotonic timelines, CPU scheduling, RAM overload, timeouts, retries, JDBC CRUD, transaction commit/rollback, and GUI topology nodes.
+11. **Automated Test Suites**
+    - **`UnitTests`** (43 assertions, and it also runs `ExhaustiveSuiteTests`, 695 assertions, many generated in loops): physics, math, timelines, CPU scheduling, RAM overload, timeouts, retries, JDBC CRUD, transactions, GUI topology nodes.
+    - **`ModelInvariantTests`**: model invariants plus regression tests for previously fixed engine bugs.
+    - The suites run against a temporary SQLite file and never touch your `jplb.db`.
 
 ---
 
@@ -105,7 +109,7 @@ submission/
 ├── CapacityLoadTester.java         # Automated stress & capacity planning tester
 ├── ParallelExLoadBalancer.java     # ParalleX/HPX async future-based engine
 ├── JsonConfigParser.java           # Zero-dependency JSON parser
-├── UnitTests.java                  # Standalone automated unit test suite (31 tests)
+├── UnitTests.java                  # Standalone automated unit test suite (43 tests + exhaustive suite)
 ├── PeakEwmaP2CAlgorithm.java       # SOTA Power of Two Choices with Peak EWMA
 ├── HpxAdaptiveStealingAlgorithm.java # SOTA ParalleX Adaptive Work-Stealing
 ├── PredictiveLatencyGradientAlgorithm.java # SOTA Predictive Latency Gradient (PLGO)
@@ -121,9 +125,10 @@ submission/
 │   ├── CustomAlgorithmExample.java       # Guide to writing custom algorithms
 │   └── SotaAlgorithmsExperiment.java     # Multi-regime empirical benchmark
 ├── TESTING_README.md               # Complete handbook for custom testing & experiments
-├── original/                       # Preserved copies of your initial code
 └── README.md                       # Complete documentation
 ```
+
+The root-level `Main.java`, `MainCopy.java`, and `Unit.java` are the original single-file prototype, kept for reference. They are not part of the `submission` package or the build.
 
 ---
 
@@ -167,9 +172,10 @@ java --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.g
 java -cp "bin:lib/*:lib/javafx/*" submission.examples.DatabaseIntegrationExample
 ```
 
-### 3. Run Automated Unit Tests (43/43 Tests Passing)
+### 3. Run Automated Tests
 ```bash
 java --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.UnitTests
+java -cp "bin:lib/*:lib/javafx/*" submission.ModelInvariantTests
 ```
 
 ### 4. Run Core Simulation Examples
@@ -201,7 +207,7 @@ java -cp "bin:lib/*" submission.examples.SotaAlgorithmsExperiment
 java -Xmx4g -cp "bin:lib/*" submission.Main --aws 100000
 ```
 
-### 6. Run the 6-Algorithm Comparative Benchmark & Final Verdict
+### 6. Run the 7-Algorithm Comparative Benchmark & Final Verdict
 ```bash
 java -cp "bin:lib/*" submission.Main --benchmark
 ```

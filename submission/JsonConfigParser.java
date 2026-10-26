@@ -60,8 +60,7 @@ public class JsonConfigParser {
                 String reqArray = cleaned.substring(arrayStart + 1, arrayEnd);
                 List<String> reqObjects = splitJsonObjects(reqArray);
                 for (String rObj : reqObjects) {
-                    Request r = parseRequest(rObj);
-                    if (r != null) result.requests.add(r);
+                    result.requests.addAll(parseRequests(rObj));
                 }
             }
         }
@@ -103,13 +102,18 @@ public class JsonConfigParser {
         return new Server(name != null ? name : "ConfigServer", loc, specs, qLimit);
     }
 
-    private static Request parseRequest(String obj) {
+    /**
+     * Parses one request object. A "count" field expands it into that many requests, spaced by
+     * "intervalSec" (default 0, i.e. a simultaneous burst) starting at "arrivalTimeSec".
+     */
+    private static List<Request> parseRequests(String obj) {
         String query = extractStringField(obj, "query");
         String locStr = extractStringField(obj, "location");
         Double ram = extractDoubleField(obj, "ramMb");
         Double complexity = extractDoubleField(obj, "complexity");
         Double arrival = extractDoubleField(obj, "arrivalTimeSec");
         Double count = extractDoubleField(obj, "count");
+        Double interval = extractDoubleField(obj, "intervalSec");
 
         Location loc = Location.MUMBAI;
         if (locStr != null) {
@@ -122,8 +126,37 @@ public class JsonConfigParser {
         double compVal = complexity != null ? complexity : 100.0;
         double arrVal = arrival != null ? arrival : 0.0;
 
-        Work work = new Work(ramVal, compVal);
-        return new Request(query != null ? query : "ConfigReq", work, new Time(arrVal), loc);
+        int n = count != null ? Math.max(0, count.intValue()) : 1;
+        double gap = interval != null ? Math.max(0.0, interval) : 0.0;
+        String baseQuery = query != null ? query : "ConfigReq";
+
+        List<Request> list = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            String q = n == 1 ? baseQuery : baseQuery + "-" + (i + 1);
+            list.add(new Request(q, new Work(ramVal, compVal), new Time(arrVal + i * gap), loc));
+        }
+        return list;
+    }
+
+    /**
+     * Maps an algorithm name from a config file to an implementation (case-insensitive).
+     * @throws IllegalArgumentException for unknown names, instead of silently substituting a default.
+     */
+    public static LoadBalancingAlgorithm resolveAlgorithm(String name) {
+        String key = name == null ? "" : name.trim().toLowerCase().replace('_', ' ').replace('-', ' ');
+        return switch (key) {
+            case "round robin", "rr" -> new RoundRobinAlgorithm();
+            case "weighted round robin", "wrr" -> new WeightedRoundRobinAlgorithm();
+            case "least connections", "lc" -> new LeastConnectionsAlgorithm();
+            case "geo", "geo proximity" -> new GeoProximityAlgorithm();
+            case "resource", "resource aware" -> new ResourceAwareAlgorithm();
+            case "random" -> new RandomAlgorithm(42);
+            case "p2c", "peak ewma", "p2c peak ewma" -> new PeakEwmaP2CAlgorithm();
+            case "hpx", "hpx adaptive stealing" -> new HpxAdaptiveStealingAlgorithm();
+            case "plgo", "predictive latency gradient" -> new PredictiveLatencyGradientAlgorithm();
+            default -> throw new IllegalArgumentException("Unknown load balancing algorithm in config: '" + name
+                    + "'. Valid: Round Robin, Weighted Round Robin, Least Connections, Geo-Proximity, Resource-Aware, Random, P2C, HPX, PLGO");
+        };
     }
 
     private static String stripComments(String str) {
@@ -179,7 +212,7 @@ public class JsonConfigParser {
             start++;
         }
         int end = start;
-        while (end < json.length() && (Character.isDigit(json.charAt(end)) || json.charAt(end) == '.' || json.charAt(end) == '-')) {
+        while (end < json.length() && isNumberChar(json.charAt(end))) {
             end++;
         }
         if (start == end) return null;
@@ -188,6 +221,10 @@ public class JsonConfigParser {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static boolean isNumberChar(char c) {
+        return Character.isDigit(c) || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E';
     }
 
     private static int findMatchingBracket(String s, int openIndex) {

@@ -25,6 +25,9 @@ public class RandomAlgorithm implements LoadBalancingAlgorithm {
     @Override
     public Server selectServer(Request request, List<Server> servers, double currentTime) {
         if (servers == null || servers.isEmpty()) return null;
-        return servers.get(random.nextInt(servers.size()));
+        // Capacity-oblivious baseline, but never routes to servers that are out of service
+        List<Server> online = servers.stream().filter(Server::isOnline).toList();
+        if (online.isEmpty()) return null;
+        return online.get(random.nextInt(online.size()));
     }
 }

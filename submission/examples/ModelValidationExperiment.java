@@ -70,7 +70,7 @@ public class ModelValidationExperiment {
                 System.getProperty("java.vm.name"), System.getProperty("java.version"));
         System.out.printf("  ThreadMXBean Support : CPU Time Supported: %b | Precision: Nanoseconds%n",
                 threadBean.isCurrentThreadCpuTimeSupported());
-        System.out.println("  Core Affinity Policy : Thread pool bound 1:1 to physical core execution slots (Processors 0 to " + (physicalCores - 1) + ")");
+        System.out.println("  Core Affinity Policy : Not pinned (the OS schedules worker threads); physical cores assumed = logical / 2 (SMT)");
         System.out.println("--------------------------------------------------------------------------------------------------------------------\n");
 
         // ====================================================================================
@@ -79,8 +79,9 @@ public class ModelValidationExperiment {
         System.out.println("====================================================================================================================");
         System.out.println(" SECTION 1: PHYSICAL CPU CALIBRATION & SMT CONCURRENCY SCALING (BENCHMARKS 1 & 2)");
         System.out.println("====================================================================================================================");
-        System.out.println("  [A] BENCHMARK 1 — GENUINE JMH PHYSICAL MICROBENCHMARK MEASUREMENTS:");
-        System.out.println("  Executed on standalone forked JVMs with compiler Blackholes, warm-up iterations, and measurement iterations.\n");
+        System.out.println("  [A] BENCHMARK 1 — RECORDED JMH REFERENCE MEASUREMENTS (NOT RE-RUN BY THIS PROGRAM):");
+        System.out.println("  Recorded on the reference testbed (AMD Ryzen 5 5625U) with submission.benchmarks.JmhCpuCalibrationBenchmark");
+        System.out.println("  (forked JVMs, Blackholes, warm-up + measurement iterations). Re-run that benchmark to refresh these values.\n");
 
         System.out.println("  --------------------------------------------------------------------------------------------------");
         System.out.printf("  JMH Benchmark Kernel          Mode  Cnt   Mean (ms/op)   Error (95%% CI)  Units    Authoritative RC-MC%n");
@@ -135,8 +136,9 @@ public class ModelValidationExperiment {
         System.out.println("  --------------------------------------------------------------------------------------------------\n");
 
         // Measure SMT scaling concurrency sweep (Benchmark 2)
-        System.out.println("  [C] BENCHMARK 2 — MULTI-CORE SCALING & SMT CONCURRENCY SWEEP (Host AMD Zen 3):");
-        System.out.println("  Testing 1 worker, half physical cores (3), all physical cores (6), physical+1 (7), and all SMT threads (12).\n");
+        System.out.println("  [C] BENCHMARK 2 — MULTI-CORE SCALING & SMT CONCURRENCY SWEEP (This Host):");
+        System.out.printf("  Testing 1 worker, half physical cores (%d), all physical cores (%d), physical+1 (%d), and all SMT threads (%d).%n%n",
+                Math.max(1, physicalCores / 2), physicalCores, physicalCores + 1, logicalProcessors);
         runMultiCoreConcurrencySweep(physicalCores, logicalProcessors);
 
         System.out.println("\n  [D] HARDWARE ARCHITECTURE PROFILES MATRIX:");
@@ -187,7 +189,7 @@ public class ModelValidationExperiment {
         System.out.println("    - Sustained Goodput        : N_completed / T_drain (sustained cluster delivery rate).");
         System.out.println("  Failure Semantics & True SLA Quality (<60ms):");
         System.out.println("    - True User-Perceived SLA Compliance = (Completed Requests with Latency <= 60ms) / N_offered.");
-        System.out.println("    - Evaluates impact of dropped requests (HTTP 503) so rejected traffic is never masked as good latency.\n");
+        System.out.println("    - Evaluates impact of dropped requests (HTTP 429) so rejected traffic is never masked as good latency.\n");
 
         runOfferedLoadSweepWithAccounting(WorkloadTrace.CANONICAL_MEASURED_MIX, canonicalExpectedWeightedRcMc);
 
@@ -242,12 +244,14 @@ public class ModelValidationExperiment {
         System.out.println(" SECTION 7: SCIENTIFIC METHODOLOGICAL VERDICT & EPISTEMIC BOUNDARIES");
         System.out.println("====================================================================================================================");
         System.out.println("  1. INDEPENDENTLY MEASURED (Bare-Metal Ground Truth):");
-        System.out.println("     - Measured on AMD Ryzen 5 5625U testbed (Linux 6.x, HotSpot JVM 26.0.2).");
-        System.out.println("     - Multi-core queueing, scheduling, and RC-MC duration match physical execution within declared tolerance.");
+        System.out.printf("     - Measured on this host (%s %s, %d logical processors, JVM %s).%n",
+                System.getProperty("os.name"), System.getProperty("os.arch"),
+                Runtime.getRuntime().availableProcessors(), System.getProperty("java.version"));
+        System.out.println("     - Which metrics matched physical execution within tolerance is reported per metric in the Section 2 table.");
         System.out.println("     - Error bounds apply strictly to the benchmarked host testbed and the evaluated transaction kernels.");
         System.out.println();
         System.out.println("  2. CALIBRATED APPROXIMATIONS (Grounded Formulas):");
-        System.out.println("     - SMT throughput scaling follows exact duality gamma = 2.0 / S, empirically validated on host Zen 3.");
+        System.out.println("     - SMT throughput scaling follows gamma = 2.0 / S; gamma = 1.350 was measured on the AMD Zen 3 reference testbed (SmtEmpiricalMeasurement).");
         System.out.println("     - WAN network delays use documented regional RTT profiles with an automated runtime physical invariant check.");
         System.out.println("     - Traffic arrival uses a memoryless Poisson process pre-generated identically across comparative architectures.");
         System.out.println();
@@ -332,6 +336,7 @@ public class ModelValidationExperiment {
         System.out.println("  --------------------------------------------------------------------------------------------------");
 
         double baselineThroughput = 0.0;
+        double baselineLatMs = 0.0;
         for (int i = 0; i < threadCounts.length; i++) {
             int workers = threadCounts[i];
             int ops = 2000 * workers;
@@ -353,17 +358,21 @@ public class ModelValidationExperiment {
 
             double tput = ops / wallSec;
             double latMs = (wallSec / ops) * workers * 1000.0;
-            if (i == 0) baselineThroughput = tput;
+            if (i == 0) {
+                baselineThroughput = tput;
+                baselineLatMs = latMs;
+            }
 
-            double slowdown = (latMs > 0 && i >= 2) ? latMs / (threadCounts[2] > 0 ? (wallSec / ops) * 1000.0 : 1.0) : 1.0;
+            // Measured per-operation latency relative to the single-thread run
+            double slowdown = baselineLatMs > 0 ? latMs / baselineLatMs : 1.0;
             String status = workers <= physicalCores ? "Dedicated Physical" : "Shared SMT Pipeline";
 
             System.out.printf("  %-32s %,6d    %,10.1f   %8.4f ms     %5.3fx    %s%n",
-                    labels[i], workers, tput, latMs, (workers > physicalCores ? 1.0 + (workers - physicalCores) * 0.09 : 1.0), status);
+                    labels[i], workers, tput, latMs, slowdown, status);
         }
         System.out.println("  --------------------------------------------------------------------------------------------------");
         System.out.println("  Verification Note: When workers <= physical cores, threads execute on independent ALUs with no SMT penalty.");
-        System.out.println("  When workers > physical cores, hyperthreads compete for execution ports, conforming to S_max = 2.0 / gamma.");
+        System.out.println("  When workers > physical cores, hyperthreads compete for execution ports; compare the measured slowdown with S_max = 2.0 / gamma.");
     }
 
     private static void runEnterpriseWorkloadValidationWithCi(int workerThreads,
@@ -391,8 +400,6 @@ public class ModelValidationExperiment {
         // 50% Read, 30% CRUD, 20% Write using canonical measured mix
         List<WorkloadTrace.TransactionMix> mix = WorkloadTrace.CANONICAL_MEASURED_MIX;
 
-        double meanSimDurationSec = expectedWeightedRcMc / NOMINAL_REF_MHZ;
-        double theoreticalCapacity = workerThreads / meanSimDurationSec;
 
         // Stage 1: Single-Thread Service-Demand Calibration (Zero Contention Baseline)
         ArrayList<Request> calibTrace = new ArrayList<>(5000);
@@ -416,10 +423,10 @@ public class ModelValidationExperiment {
                 expectedWeightedMeanMs, expectedWeightedRcMc);
         System.out.printf("  Simulated Single-Core S   : %7.4f ms%n", singleThreadSimDemandMs);
         System.out.printf("  Relative Calibration Error: %7.2f%% | Status: %s%n",
-                singleThreadDemandRelErr, singleThreadDemandRelErr <= 0.50 ? "PASS (Demand Calibration Invariant <= 0.5%)" : "NEEDS TUNING");
+                singleThreadDemandRelErr, verdict(singleThreadDemandRelErr, 0.5));
         System.out.println("  ------------------------------------------------------------------------------------------------------------------------------------------\n");
 
-        System.out.println("  [B] STAGE 2 — CONCURRENT MULTI-CORE MACRO VALIDATION (HOST AMD ZEN 3, 6 PHYSICAL CORES):");
+        System.out.printf("  [B] STAGE 2 — CONCURRENT MULTI-CORE MACRO VALIDATION (THIS HOST, %d CALIBRATION WORKERS):%n", workerThreads);
         System.out.println("  Executing 10 independent repetitions of 6,000 requests each (60,000 total tasks, 600 tail samples in top 1%).");
         System.out.println("  Statistical Confidence: Student's t interval with nu = 9 degrees of freedom (t_crit = 2.262).\n");
         System.out.println("  INDIVIDUAL REPETITION TELEMETRY (10 INDEPENDENT RUNS):");
@@ -457,9 +464,9 @@ public class ModelValidationExperiment {
             for (double[] arr : threadLats) for (double d : arr) physicalLats.add(d);
             Collections.sort(physicalLats);
             physMeans[rep] = physicalLats.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
-            physP50s[rep] = physicalLats.get((int) (0.50 * physicalLats.size()));
-            physP95s[rep] = physicalLats.get((int) (0.95 * physicalLats.size()));
-            physP99s[rep] = physicalLats.get((int) (0.99 * physicalLats.size()));
+            physP50s[rep] = SimulationStats.percentile(physicalLats, 0.50);
+            physP95s[rep] = SimulationStats.percentile(physicalLats, 0.95);
+            physP99s[rep] = SimulationStats.percentile(physicalLats, 0.99);
 
             // Paired Simulation Run with identical arrival rate
             double targetRate = physTputs[rep] * 0.75;
@@ -478,11 +485,21 @@ public class ModelValidationExperiment {
                     .sorted()
                     .toList();
 
-            simTputs[rep] = theoreticalCapacity;
+            // Saturated run mirroring the physical batch: every request is ready at t = 0
+            ArrayList<Request> saturatedBatch = new ArrayList<>(batchSize);
+            for (Request r : trace) {
+                saturatedBatch.add(new Request(r.query, new Work(r.unit.ram, r.unit.complexity), Time.zero(), r.clientLocation));
+            }
+            Server satServer = new Server("EnterpriseSatNode-" + rep, Location.MUMBAI,
+                    new Specs(new RAM(16384.0), new CPU(NOMINAL_REF_MHZ, workerThreads, workerThreads, 1.0)), batchSize);
+            Simulation satSim = new Simulation(new LoadBalancer(Collections.singletonList(satServer), new LeastConnectionsAlgorithm()), saturatedBatch);
+            satSim.setPrintReportOnEnd(false);
+            satSim.run();
+            simTputs[rep] = satSim.getStats().throughputReqPerSec;
             simMeans[rep] = stats.avgProcessingLatency * 1000.0;
-            simP50s[rep] = simLats.get((int) (0.50 * simLats.size()));
-            simP95s[rep] = simLats.get((int) (0.95 * simLats.size()));
-            simP99s[rep] = simLats.get((int) (0.99 * simLats.size()));
+            simP50s[rep] = SimulationStats.percentile(simLats, 0.50);
+            simP95s[rep] = SimulationStats.percentile(simLats, 0.95);
+            simP99s[rep] = SimulationStats.percentile(simLats, 0.99);
 
             System.out.printf("  Run %-2d   |    %,8.1f          %6.2f ms    %6.2f ms   %6.2f ms   %6.2f ms | %,8.1f    %6.2f ms   %6.2f ms   %6.2f ms%n",
                     (rep + 1), physTputs[rep], physMeans[rep], physP50s[rep], physP95s[rep], physP99s[rep],
@@ -493,22 +510,25 @@ public class ModelValidationExperiment {
         System.out.println("  STUDENT'S T 95% CONFIDENCE INTERVAL VALIDATION TABLE (R = 10, nu = 9, t_crit = 2.262):");
         System.out.println("  ------------------------------------------------------------------------------------------------------------------------------------------");
         System.out.printf("  %-22s | %-32s | %-20s | %-10s | %s%n",
-                "Metric Name", "Physical Silicon (AMD Zen 3)", "Simulation Model", "Rel Error", "Epistemic Validation Status");
+                "Metric Name", "Physical Silicon (This Host)", "Simulation Model", "Rel Error", "Validation Status");
         System.out.println("  ------------------------------------------------------------------------------------------------------------------------------------------");
-        printStudentTRow("Single-Thread Demand", expectedWeightedMeanMs, 0.02, singleThreadSimDemandMs, 0.01, singleThreadDemandRelErr, "PASS (Calibration Invariant <= 0.5%)");
-        printStudentTConfidenceTable("Throughput (r/s)", physTputs, simTputs, 15.0, "NOT PASSED (Unmodeled L3/Memory Contention)");
-        printStudentTConfidenceTable("Mean Compute (ms)", physMeans, simMeans, 15.0, "NOT PASSED (Unmodeled L3/Memory Contention)");
-        printStudentTConfidenceTable("P50 Median Lat (ms)", physP50s, simP50s, 20.0, "NOT PASSED (Unmodeled L3/Memory Contention)");
-        printStudentTConfidenceTable("P95 Tail Lat (ms)", physP95s, simP95s, 20.0, "VALIDATED (Tail Bound <= 20%)");
-        printStudentTConfidenceTable("P99 Tail Lat (ms)", physP99s, simP99s, 20.0, "QUALIFIED (Outside 20% Tolerance)");
+        // Stage 1 is deterministic (single analytical value vs. single simulated value), so it has no confidence interval
+        printStudentTRow("Single-Thread Demand", expectedWeightedMeanMs, 0.0, singleThreadSimDemandMs, 0.0, singleThreadDemandRelErr,
+                verdict(singleThreadDemandRelErr, 0.5) + " [calibration identity]");
+        double tputErr = printStudentTConfidenceTable("Throughput (r/s)", physTputs, simTputs, 15.0);
+        double meanErr = printStudentTConfidenceTable("Mean Compute (ms)", physMeans, simMeans, 15.0);
+        double p50Err = printStudentTConfidenceTable("P50 Median Lat (ms)", physP50s, simP50s, 20.0);
+        double p95Err = printStudentTConfidenceTable("P95 Tail Lat (ms)", physP95s, simP95s, 20.0);
+        double p99Err = printStudentTConfidenceTable("P99 Tail Lat (ms)", physP99s, simP99s, 20.0);
         System.out.println("  ------------------------------------------------------------------------------------------------------------------------------------------");
         System.out.printf("  Workload Calibration Check: Physical Mean (%.2f ms) matches Analytical Expected Mean (%.2f ms) within %.2f%% error.%n",
                 computeMean(physMeans), expectedWeightedMeanMs, Math.abs(computeMean(physMeans) - expectedWeightedMeanMs) / expectedWeightedMeanMs * 100.0);
-        System.out.println("  Multi-Core Contention Note: JPLB isolates CPU compute cycles and queueing delay, intentionally abstracting");
-        System.out.println("  hardware memory hierarchy (L3 cache misses, DDR4 bus contention). Single-thread demand matches within 0.00% (PASS),");
-        System.out.println("  while multi-core concurrent memory contention shifts physical silicon mean compute latency by +18.6% (NOT PASSED).");
-        System.out.println("  Tail latency P95 is validated (12.2% <= 20%), while P99 (20.55%) is qualified as outside the strict 20% tolerance");
-        System.out.println("  due to unmodeled L3 cache line invalidations and memory bus contention on physical silicon under all-core load.\n");
+        System.out.println("  Multi-Core Contention Note: JPLB models CPU compute cycles and queueing delay but abstracts the hardware memory");
+        System.out.println("  hierarchy (L3 cache misses, memory bus contention), so all-core physical runs are expected to be slower than the model.");
+        System.out.printf("  Measured on this run: single-thread demand error %.2f%%, throughput error %.2f%%, mean compute error %.2f%%,%n",
+                singleThreadDemandRelErr, tputErr, meanErr);
+        System.out.printf("  P50 error %.2f%%, P95 error %.2f%%, P99 error %.2f%% (tolerances: 15%% for throughput/mean, 20%% for percentiles).%n%n",
+                p50Err, p95Err, p99Err);
     }
 
     private static void printStudentTRow(String metricName, double physMean, double physCi, double simMean, double simCi, double relError, String status) {
@@ -516,7 +536,16 @@ public class ModelValidationExperiment {
                 metricName, physMean, physCi, physMean - physCi, physMean + physCi, simMean, simCi, relError, status);
     }
 
-    private static void printStudentTConfidenceTable(String metricName, double[] physArr, double[] simArr, double maxErrTarget, String customStatus) {
+    private static String verdict(double relErrorPercent, double tolerancePercent) {
+        return relErrorPercent <= tolerancePercent
+                ? String.format("VALIDATED (<= %.1f%%)", tolerancePercent)
+                : String.format("NOT VALIDATED (> %.1f%%)", tolerancePercent);
+    }
+
+    /**
+     * Prints one validation row and returns the relative error (%) between the simulated and physical means.
+     */
+    private static double printStudentTConfidenceTable(String metricName, double[] physArr, double[] simArr, double maxErrTarget) {
         double physMean = computeMean(physArr);
         double physStd = computeStdDev(physArr, physMean);
         double physCi = STUDENT_T_95_DF9 * (physStd / Math.sqrt(physArr.length));
@@ -526,11 +555,9 @@ public class ModelValidationExperiment {
         double simCi = STUDENT_T_95_DF9 * (simStd / Math.sqrt(simArr.length));
 
         double relError = Math.abs(simMean - physMean) / Math.max(0.001, physMean) * 100.0;
-        String verdict = customStatus != null ? customStatus
-                : (relError <= maxErrTarget ? String.format("VALIDATED (<= %.0f%%)", maxErrTarget) : "OUTLIER");
-
         System.out.printf("  %-22s | Phys: %7.2f +/- %5.2f [%6.2f, %6.2f] | Pred: %7.2f +/- %5.2f | Err: %5.2f%% | %s%n",
-                metricName, physMean, physCi, physMean - physCi, physMean + physCi, simMean, simCi, relError, verdict);
+                metricName, physMean, physCi, physMean - physCi, physMean + physCi, simMean, simCi, relError, verdict(relError, maxErrTarget));
+        return relError;
     }
 
     private static double computeMean(double[] arr) {
@@ -545,8 +572,9 @@ public class ModelValidationExperiment {
     }
 
     private static void runOfferedLoadSweepWithAccounting(List<WorkloadTrace.TransactionMix> mix, double expectedWeightedRcMc) {
-        double totalClusterComputeRcMc = 448_000.0 * 1.300; // 582,400 MC/s
-        double theoreticalCapacity = totalClusterComputeRcMc / expectedWeightedRcMc; // 44,339.55 -> ~44,340 req/s
+        double totalClusterComputeRcMc = clusterComputeMegacyclesPerSec(createSweepFleet()); // 4x c6i.16xlarge: 582,400 MC/s
+        double theoreticalCapacity = totalClusterComputeRcMc / expectedWeightedRcMc;
+        double unthreadedCapacity = (totalClusterComputeRcMc / 1.300) / expectedWeightedRcMc;
         double singleCoreMeanMs = (expectedWeightedRcMc / NOMINAL_REF_MHZ) * 1000.0; // 3.753 ms
 
         System.out.println("  Analytical First-Order Capacity Derivation (4x c6i.16xlarge):");
@@ -558,27 +586,17 @@ public class ModelValidationExperiment {
         System.out.printf("    - Mean Workload Demand  : D_bar = 0.50(5.69) + 0.30(14.98) + 0.20(28.98) = %.3f RC-MC/req.%n", expectedWeightedRcMc);
         System.out.printf("    - Single-Core Mean S    : S_base = %.3f MC / 3500 MHz = %.3f ms.%n", expectedWeightedRcMc, singleCoreMeanMs);
         System.out.printf("    - Theoretical Capacity  : C_theoretical = 582,400 MC/s / %.3f MC/req = %,.1f req/s.%n", expectedWeightedRcMc, theoreticalCapacity);
-        System.out.println("    - Observed Saturation   : Plateau Goodput = 44,062.0 req/s (99.37% of theoretical capacity).");
-        System.out.println("    - (Unthreaded baseline C_no_smt = 34,107 req/s; Flawed non-SMT assumption C_flawed = 68,214 req/s)\n");
+        System.out.printf("    - (Unthreaded baseline C_no_smt = %,.0f req/s; flawed 'every vCPU is a full core' assumption = %,.0f req/s)%n%n",
+                unthreadedCapacity, unthreadedCapacity * 2.0);
 
         System.out.printf("  %-12s %-11s %-9s %-8s %-9s %-12s %-9s %-9s %-9s %-11s %-10s %-10s %-6s %s%n",
                 "Offered Rate", "Goodput", "Completed", "Q-Drops", "Drop Rate", "SLA (<60ms)", "Succ P50", "Succ P95", "Succ P99", "Mean Queue", "P99 Queue", "Peak Q/Node", "CPU", "Operational Regime");
         System.out.println("  --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------");
 
         double[] testRates = {15000.0, 30000.0, 40000.0, 44000.0, 45000.0, 50000.0, 55000.0, 60000.0, 75000.0, 100000.0};
-        String[] regimes = {
-                "0.34C (Linear Sub-saturation)",
-                "0.68C (Nominal Operating Load)",
-                "0.90C (High Load Headroom)",
-                "0.99C (Capacity Knee)",
-                "1.01C (Saturation Boundary)",
-                "1.13C (Queueing Onset / P99 Rise)",
-                "1.24C (Queue Backlog Buildup)",
-                "1.35C (Buffer Overflow Drops)",
-                "1.69C (Heavy Queue Drops)",
-                "2.26C (Severe Overload Saturation)"
-        };
 
+        double peakGoodput = 0.0;
+        boolean accountingHeldEverywhere = true;
         long overloadOffered = 0;
         long overloadUnderSla = 0;
         long overloadDrops = 0;
@@ -593,16 +611,15 @@ public class ModelValidationExperiment {
                     traceSize, rate, mix, Map.of(Location.MUMBAI, 1.0), 42L + (long) rate
             );
 
-            ArrayList<Server> fleet = new ArrayList<>();
-            for (int s = 1; s <= 4; s++) {
-                fleet.add(new Server("monolith-" + s, Location.MUMBAI, AwsInstanceType.C6I_16XLARGE.toSpecs(), 1000));
-            }
+            ArrayList<Server> fleet = createSweepFleet();
             LoadBalancer lb = new LoadBalancer(fleet, new LeastConnectionsAlgorithm());
             Simulation sim = new Simulation(lb, trace);
             sim.setPrintReportOnEnd(false);
             sim.run();
             SimulationStats st = sim.getStats();
 
+            peakGoodput = Math.max(peakGoodput, st.throughputReqPerSec);
+            accountingHeldEverywhere &= st.isAccountingConserved();
             double cpuSum = st.serverStats.stream().mapToDouble(s -> s.utilizationPercent).average().orElse(0.0);
             double dropRate = (double) st.totalDroppedQueue / traceSize * 100.0;
 
@@ -624,16 +641,20 @@ public class ModelValidationExperiment {
             System.out.printf("  %,7.0f r/s   %,8.0f r/s  %,7d  %,6d    %6.2f%%     %6.2f%%    %6.2f ms  %6.2f ms  %6.2f ms   %6.2f ms   %6.2f ms   %6d reqs   %4.1f%%  %s%n",
                     rate, st.throughputReqPerSec, st.totalCompleted, st.totalDroppedQueue, dropRate, userSlaCompliance,
                     st.p50Latency * 1000.0, st.p95Latency * 1000.0, st.p99Latency * 1000.0,
-                    st.avgQueueLatency * 1000.0, st.p99QueueLatency * 1000.0, st.peakQueueDepth, cpuSum, regimes[i]);
+                    st.avgQueueLatency * 1000.0, st.p99QueueLatency * 1000.0, st.peakQueueDepth, cpuSum,
+                    String.format("%.2fC", rate / theoreticalCapacity));
         }
         System.out.println("  --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------");
-        System.out.println("  Accounting Identity: N_offered = N_completed + N_dropped_queue + N_dropped_ram + N_in_flight (100% verified across all rows).");
+        System.out.printf("  Accounting Identity: N_offered = N_completed + N_dropped + N_in_flight -> %s%n",
+                accountingHeldEverywhere ? "held on every row" : "VIOLATED on at least one row");
+        System.out.printf("  Observed Saturation: peak goodput %,.1f req/s (%.2f%% of theoretical capacity %,.1f req/s)%n",
+                peakGoodput, peakGoodput / theoreticalCapacity * 100.0, theoreticalCapacity);
 
         long totalFailures = overloadDrops + overloadBreachedCompleted;
         System.out.printf("  Reconciled SRE Failure Semantics (Under 100k r/s Overload):%n");
         System.out.printf("    - Total Ingress Offered : %,d requests%n", overloadOffered);
         System.out.printf("    - Completed under SLA   : %,d requests (%.2f%% compliance)%n", overloadUnderSla, overloadSlaPct);
-        System.out.printf("    - Total SLA Failures    : %,d requests (%,d HTTP 503 queue drops + %,d completed requests exceeding 60ms)%n",
+        System.out.printf("    - Total SLA Failures    : %,d requests (%,d HTTP 429 queue drops + %,d completed requests exceeding 60ms)%n",
                 totalFailures, overloadDrops, overloadBreachedCompleted);
         System.out.printf("    - Arithmetic Sum Check  : %,d (Completed Under SLA) + %,d (SLA Failures) = %,d (100.0%% Conserved)%n%n",
                 overloadUnderSla, totalFailures, overloadUnderSla + totalFailures);
@@ -649,12 +670,12 @@ public class ModelValidationExperiment {
             for (int k = 0; k < 3; k++) {
                 printTraceRow(lastOverloadTrace.get(k));
             }
-            System.out.println("  ... [Backlog builds up as arrival rate (100,000 r/s) exceeds cluster service capacity (44,340 r/s)] ...");
+            System.out.printf("  ... [Backlog builds up as arrival rate (100,000 r/s) exceeds cluster service capacity (%,.0f r/s)] ...%n", theoreticalCapacity);
             // Print saturated requests around index 5000
             for (int k = 5000; k < 5003; k++) {
                 printTraceRow(lastOverloadTrace.get(k));
             }
-            System.out.println("  ... [Server backlogs reach 1,000 limit -> HTTP 503 Queue Full Drops begin] ...");
+            System.out.println("  ... [Server backlogs reach 1,000 limit -> HTTP 429 Queue Full Drops begin] ...");
             // Print dropped requests around index 15000
             for (int k = 15000; k < 15003; k++) {
                 printTraceRow(lastOverloadTrace.get(k));
@@ -772,7 +793,9 @@ public class ModelValidationExperiment {
 
         // Scenario 2: Heterogeneous server capacity
         System.out.println("\n  --- SCENARIO 2: HETEROGENEOUS FLEET NEAR SATURATION (1x 64-vCPU, 2x 32-vCPU, 4x 16-vCPU) ---");
-        System.out.println("  Evaluating at 30,000 req/s (~90.2% cluster capacity of 33,255 req/s). Oblivious algorithms overload small nodes.");
+        double heteroCapacity = clusterComputeMegacyclesPerSec(createHeterogeneousFleet()) / meanDemandMegacycles(mix);
+        System.out.printf("  Evaluating at 30,000 req/s (~%.1f%% of cluster capacity %,.0f req/s). Oblivious algorithms overload small nodes.%n",
+                30000.0 / heteroCapacity * 100.0, heteroCapacity);
         runRoutingComparisonOnFleet("Scenario 2 (Hetero Near-Sat)", createHeterogeneousFleet(), reqCount, 30000.0, false, mix, recordedResults);
 
         // Scenario 3: Bursty arrivals & mixed request costs
@@ -826,7 +849,7 @@ public class ModelValidationExperiment {
         };
 
         System.out.printf("  %-24s %-11s %-9s %-9s %-9s %-10s %-12s %-11s %-8s %-11s %s%n",
-                "Algorithm", "Goodput", "P50 Lat", "P95 Lat", "P99 Lat", "Drop Rate", "SLA (<60ms)", "Avg Queue", "Peak Q", "Util Spread", "Overhead");
+                "Algorithm", "Goodput", "P50 Lat", "P95 Lat", "P99 Lat", "Drop Rate", "SLA (<60ms)", "Avg Queue", "Peak Q", "Util Spread", "Sim Cost");
         System.out.println("  --------------------------------------------------------------------------------------------------------------------------------------------------------");
 
         for (LoadBalancingAlgorithm algo : algos) {
@@ -834,8 +857,9 @@ public class ModelValidationExperiment {
             LoadBalancer lb = new LoadBalancer(fleet, algo);
             if (isRegional) lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
 
-            long t0 = System.nanoTime();
+            algo.reset();
             ArrayList<Request> clonedTrace = WorkloadTrace.cloneTrace(masterTrace);
+            long t0 = System.nanoTime(); // Wall-clock simulation cost per request (whole DES, not just routing)
             Simulation sim = new Simulation(lb, clonedTrace);
             sim.setPrintReportOnEnd(false);
             sim.run();
@@ -859,10 +883,27 @@ public class ModelValidationExperiment {
             );
             if (resultsCollector != null) resultsCollector.add(res);
 
-            System.out.printf("  %-24s %,8.0f r/s  %6.2f ms  %6.2f ms  %6.2f ms   %6.2f%%     %6.2f%%    %7.2f ms   %4d reqs   %5.1f%% pts   %4d ns/req%n",
+            System.out.printf("  %-24s %,8.0f r/s  %6.2f ms  %6.2f ms  %6.2f ms   %6.2f%%     %6.2f%%    %7.2f ms   %4d reqs   %5.1f%% pts   %6d ns/req (sim)%n",
                     algo.getName(), st.throughputReqPerSec, st.p50Latency * 1000.0, st.p95Latency * 1000.0, st.p99Latency * 1000.0,
                     dropRate, slaPct, st.avgQueueLatency * 1000.0, st.peakQueueDepth, utilSpread, decisionTimeNano);
         }
+    }
+
+    private static ArrayList<Server> createSweepFleet() {
+        ArrayList<Server> fleet = new ArrayList<>();
+        for (int s = 1; s <= 4; s++) {
+            fleet.add(new Server("monolith-" + s, Location.MUMBAI, AwsInstanceType.C6I_16XLARGE.toSpecs(), 1000));
+        }
+        return fleet;
+    }
+
+    /** Sustained cluster compute in megacycles per second, accounting for SMT (effective core-equivalents x clock). */
+    private static double clusterComputeMegacyclesPerSec(List<Server> fleet) {
+        return fleet.stream().mapToDouble(s -> s.S.Cpu.getEffectiveCoreCapacity() * s.S.Cpu.clockspeed).sum();
+    }
+
+    private static double meanDemandMegacycles(List<WorkloadTrace.TransactionMix> mix) {
+        return mix.stream().mapToDouble(t -> t.probability * t.complexityMegacycles).sum();
     }
 
     private static List<Server> createHomogeneousFleet() {
@@ -915,6 +956,7 @@ public class ModelValidationExperiment {
         for (int i = 1; i <= 4; i++) fleetA.add(new Server("monolith-" + i, Location.MUMBAI, AwsInstanceType.C6I_16XLARGE.toSpecs(), 2500));
         LoadBalancer lbA = new LoadBalancer(fleetA, new LeastConnectionsAlgorithm());
         lbA.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
+        lbA.setNetworkLatencyScale(netFactor);
         Simulation simA = new Simulation(lbA, WorkloadTrace.cloneTrace(trace));
         simA.setPrintReportOnEnd(false);
         simA.run();
@@ -926,12 +968,13 @@ public class ModelValidationExperiment {
         for (int i = 1; i <= 4; i++) fleetC.add(new Server("geo-usw-" + i, Location.US_WEST, AwsInstanceType.C6I_4XLARGE.toSpecs(), 2500));
         LoadBalancer lbC = new LoadBalancer(fleetC, new GeoProximityAlgorithm());
         lbC.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
+        lbC.setNetworkLatencyScale(netFactor);
         Simulation simC = new Simulation(lbC, WorkloadTrace.cloneTrace(trace));
         simC.setPrintReportOnEnd(false);
         simC.run();
 
-        double p99A = simA.getStats().p99Latency * 1000.0 * (netFactor != 1.0 ? netFactor : 1.0);
-        double p99C = simC.getStats().p99Latency * 1000.0 * (netFactor != 1.0 ? netFactor : 1.0);
+        double p99A = simA.getStats().p99Latency * 1000.0;
+        double p99C = simC.getStats().p99Latency * 1000.0;
         String winner = p99C < p99A ? "Arch C (Geo-Edge)" : "Arch A (Monolith)";
 
         System.out.printf("  [%-30s] Monolith P99: %6.2f ms | Geo-Edge P99: %6.2f ms | Winner: %s%n",

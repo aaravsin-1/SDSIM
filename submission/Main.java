@@ -35,8 +35,9 @@ public class Main {
         boolean running = true;
         while (running) {
             printMenu();
-            System.out.print("Select an option [1-8]: ");
-            String choice = scanner.hasNextLine() ? scanner.nextLine().trim() : "1";
+            System.out.print("Select an option [1-9]: ");
+            // End of input (e.g. piped or closed stdin) exits instead of re-running a menu option forever
+            String choice = scanner.hasNextLine() ? scanner.nextLine().trim() : "9";
 
             switch (choice) {
                 case "1" -> runAlgorithmBenchmark();
@@ -71,7 +72,7 @@ public class Main {
 
     private static void printMenu() {
         System.out.println("MAIN MENU:");
-        System.out.println("  [1] Run Full Load Balancing Algorithm Benchmark (Compare all 6 algorithms)");
+        System.out.println("  [1] Run Full Load Balancing Algorithm Benchmark (Compare all 7 algorithms)");
         System.out.println("  [2] Run Simulation from JSON Configuration (config.json)");
         System.out.println("  [3] Run Interactive CLI Request Input (Original prototype mode)");
         System.out.println("  [4] Run ParalleX / HPX Multi-Threaded Real-Time Concurrency Mode");
@@ -119,7 +120,7 @@ public class Main {
     }
 
     /**
-     * Runs the exact same request dataset through all 6 load balancing algorithms
+     * Runs the exact same request dataset through all 7 load balancing algorithms
      * with the default workload size of 200 requests.
      */
     public static void runAlgorithmBenchmark() {
@@ -127,7 +128,7 @@ public class Main {
     }
 
     /**
-     * Runs the exact same request dataset through all 6 load balancing algorithms
+     * Runs the exact same request dataset through all 7 load balancing algorithms
      * and prints a side-by-side comparative benchmark table and final verdict.
      *
      * @param requestCount Number of simulated requests to generate
@@ -170,14 +171,14 @@ public class Main {
 
     private static void printBenchmarkComparisonTable(List<SimulationStats> results) {
         System.out.println("============================================================================================================");
-        System.out.println(" BENCHMARK COMPARISON MATRIX (Across All 6 Algorithms)");
+        System.out.println(" BENCHMARK COMPARISON MATRIX (Across All 7 Algorithms)");
         System.out.println("============================================================================================================");
         System.out.printf("%-28s %-12s %-10s %-11s %-11s %-11s %-11s %-10s%n",
                 "Algorithm", "Throughput", "Completed", "Avg Latency", "P50 Lat", "P90 Lat", "P99 Lat", "Drops");
         System.out.println("------------------------------------------------------------------------------------------------------------");
 
         for (SimulationStats s : results) {
-            int drops = s.totalDroppedRam + s.totalDroppedQueue;
+            int drops = s.getTotalDropped();
             System.out.printf("%-28s %9.2f r/s %8d   %9.4f s %9.4f s %9.4f s %9.4f s %8d%n",
                     s.algorithmName,
                     s.throughputReqPerSec,
@@ -228,7 +229,7 @@ public class Main {
         System.out.println("  Rankings Across All Algorithms (Ranked by Production SLA Composite Score):");
         for (int i = 0; i < ranked.size(); i++) {
             ScoredAlgorithm sa = ranked.get(i);
-            int drops = sa.stats().totalDroppedRam + sa.stats().totalDroppedQueue;
+            int drops = sa.stats().getTotalDropped();
             System.out.printf("    #%d %-30s Score: %5.1f/100 | P99: %7.4fs | Avg: %7.4fs | Drops: %d%n",
                     (i + 1),
                     sa.stats().algorithmName,
@@ -241,8 +242,8 @@ public class Main {
         System.out.println("  Architectural Verdict & Analysis:");
         if (winner.stats().algorithmName.contains("Weighted Round Robin")) {
             System.out.println("    Weighted Round Robin won overall because the cluster has heterogeneous hardware");
-            System.out.println("    (Mumbai Core with 8 cores @ 3.5 GHz vs Edge with 2-4 cores). It dispatches proportionally");
-            System.out.println("    to compute capacity (Cores x GHz), keeping heavy nodes fully utilized without overloading edge nodes.");
+            System.out.println("    (Mumbai core with 32 cores @ 3.8 GHz down to the Hyderabad edge with 4 cores @ 2.6 GHz). It dispatches");
+            System.out.println("    proportionally to compute capacity (Cores x GHz), keeping heavy nodes busy without overloading edge nodes.");
         } else if (winner.stats().algorithmName.contains("Geo-Proximity")) {
             System.out.println("    Geo-Proximity won overall by routing requests to the geographically closest data center,");
             System.out.println("    drastically eliminating cross-city fiber WAN propagation latency.");
@@ -278,14 +279,7 @@ public class Main {
             System.out.printf("  Requests Loaded : %d%n", config.requests.size());
             System.out.printf("  Target Algorithm: %s%n%n", config.algorithm);
 
-            LoadBalancingAlgorithm algo = switch (config.algorithm.toLowerCase()) {
-                case "round robin" -> new RoundRobinAlgorithm();
-                case "weighted round robin" -> new WeightedRoundRobinAlgorithm();
-                case "least connections" -> new LeastConnectionsAlgorithm();
-                case "geo", "geo-proximity", "geo proximity" -> new GeoProximityAlgorithm();
-                case "resource", "resource-aware" -> new ResourceAwareAlgorithm();
-                default -> new LeastConnectionsAlgorithm();
-            };
+            LoadBalancingAlgorithm algo = JsonConfigParser.resolveAlgorithm(config.algorithm);
 
             LoadBalancer lb = new LoadBalancer(config.servers, algo);
             Simulation sim = new Simulation(lb, new ArrayList<>(config.requests));

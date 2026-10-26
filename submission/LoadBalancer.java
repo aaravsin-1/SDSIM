@@ -17,11 +17,12 @@ public class LoadBalancer {
     private final Map<Integer, Integer> routingDistribution = new HashMap<>();
 
     public enum NetworkLatencyModel {
-        GEODESIC_PROPAGATION,  // One-way Haversine optical lower bound (default for unit test backwards compatibility)
-        CALIBRATED_RTT         // Full empirical two-way Round-Trip Time (realistic production WAN)
+        GEODESIC_PROPAGATION,  // Haversine optical lower bound per leg (request and response each pay it)
+        CALIBRATED_RTT         // Empirical round-trip time, split evenly between the request and response legs
     }
 
     private NetworkLatencyModel networkLatencyModel = NetworkLatencyModel.GEODESIC_PROPAGATION;
+    private double networkLatencyScale = 1.0; // Multiplier for sensitivity analysis (e.g. 1.25 = +25% WAN latency)
 
     public LoadBalancer(List<Server> servers, LoadBalancingAlgorithm algorithm) {
         if (servers == null || servers.isEmpty()) {
@@ -37,6 +38,10 @@ public class LoadBalancer {
 
     public synchronized void setNetworkLatencyModel(NetworkLatencyModel model) {
         this.networkLatencyModel = model != null ? model : NetworkLatencyModel.GEODESIC_PROPAGATION;
+    }
+
+    public synchronized void setNetworkLatencyScale(double scale) {
+        this.networkLatencyScale = scale > 0 ? scale : 1.0;
     }
 
     public NetworkLatencyModel getNetworkLatencyModel() {
@@ -73,10 +78,7 @@ public class LoadBalancer {
 
         // Calculate network propagation delay from client origin to server location
         Location clientLoc = request.clientLocation != null ? request.clientLocation : Location.MUMBAI;
-        double networkLatency = (networkLatencyModel == NetworkLatencyModel.CALIBRATED_RTT)
-                ? clientLoc.calibratedRttSeconds(target.L)
-                : clientLoc.propagationDelaySeconds(target.L);
-        double serverArrivalTime = currentTime + networkLatency;
+        double serverArrivalTime = currentTime + oneWayLatencySeconds(clientLoc, target);
 
         request.markDispatched(target.sid, serverArrivalTime);
         target.inFlightRequests++;
@@ -85,6 +87,18 @@ public class LoadBalancer {
         routingDistribution.put(target.sid, routingDistribution.getOrDefault(target.sid, 0) + 1);
 
         return target;
+    }
+
+    /**
+     * One-way network latency between a client and a server under the active latency model.
+     * The simulator charges this once on the request leg and once on the response leg.
+     */
+    public double oneWayLatencySeconds(Location client, Server target) {
+        Location clientLoc = client != null ? client : Location.MUMBAI;
+        double oneWay = (networkLatencyModel == NetworkLatencyModel.CALIBRATED_RTT)
+                ? clientLoc.calibratedRttSeconds(target.L) / 2.0
+                : clientLoc.propagationDelaySeconds(target.L);
+        return oneWay * networkLatencyScale;
     }
 
     public synchronized int getTotalRouted() {

@@ -26,10 +26,25 @@ public class ExhaustiveSuiteTests {
     private static final List<String> failures = new ArrayList<>();
 
     public static void main(String[] args) {
-        runAll();
+        if (!runAll()) {
+            System.exit(1);
+        }
     }
 
+    /**
+     * Runs the suite against a throwaway SQLite database so the user's jplb.db
+     * (saved topology, fleet and benchmark history) is never cleared or overwritten.
+     */
     public static boolean runAll() {
+        DatabaseManager previous = DatabaseManager.swapInstance(DatabaseManager.createTemporary());
+        try {
+            return runAllTests();
+        } finally {
+            DatabaseManager.swapInstance(previous);
+        }
+    }
+
+    private static boolean runAllTests() {
         testsRun = 0;
         testsPassed = 0;
         failures.clear();
@@ -152,8 +167,7 @@ public class ExhaustiveSuiteTests {
             }
 
             // Scenario 2: Offline Server Filtering (15 requests)
-            // 4 servers total: 3 OFFLINE, 1 ACTIVE.
-            // When filtering active servers, only ActiveSrv is provided to the candidate fleet!
+            // 4 servers total: 3 OFFLINE, 1 ACTIVE. The algorithm receives the FULL fleet and must skip offline servers itself.
             Server sOff1 = new Server("OffSrv-1", Location.MUMBAI, Specs.standard(16384.0, 3200.0, 8), 1000);
             Server sOff2 = new Server("OffSrv-2", Location.MUMBAI, Specs.standard(16384.0, 3200.0, 8), 1000);
             Server sOff3 = new Server("OffSrv-3", Location.MUMBAI, Specs.standard(16384.0, 3200.0, 8), 1000);
@@ -174,7 +188,7 @@ public class ExhaustiveSuiteTests {
             assertEquals(aName + " Active pool contains exactly 1 server", 1, activeOnlyFleet.size());
             for (int r = 1; r <= 15; r++) {
                 Request req = new Request("Req-Failover-" + r, new Work(16.0, 30.0), new Time(r * 0.01), Location.MUMBAI);
-                Server chosen = algo.selectServer(req, activeOnlyFleet, r * 0.01);
+                Server chosen = algo.selectServer(req, allServers, r * 0.01);
                 assertEquals(aName + " [Failover] Req " + r + " routes 100% to ActiveSrv-4", sActive, chosen);
             }
 

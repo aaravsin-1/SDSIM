@@ -29,6 +29,29 @@ public class DatabaseManager {
     }
 
     /**
+     * Replaces the shared instance (e.g. with an isolated test database) and returns the previous one,
+     * so callers can restore it afterwards. Test suites use this to avoid touching the user's jplb.db.
+     */
+    public static synchronized DatabaseManager swapInstance(DatabaseManager replacement) {
+        DatabaseManager previous = instance;
+        instance = replacement;
+        return previous;
+    }
+
+    /**
+     * Creates a manager backed by a fresh temporary SQLite file that is deleted on JVM exit.
+     */
+    public static DatabaseManager createTemporary() {
+        try {
+            java.io.File f = java.io.File.createTempFile("jplb-test-", ".db");
+            f.deleteOnExit();
+            return new DatabaseManager("jdbc:sqlite:" + f.getAbsolutePath());
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("Could not create temporary test database", e);
+        }
+    }
+
+    /**
      * Initializes the SQLite JDBC driver.
      */
     private void initDriver() {
@@ -65,7 +88,9 @@ public class DatabaseManager {
                 "longitude REAL NOT NULL, " +
                 "cpu_cores INTEGER NOT NULL, " +
                 "ram_gb REAL NOT NULL, " +
-                "status TEXT NOT NULL" +
+                "status TEXT NOT NULL, " +
+                "clock_speed_mhz REAL NOT NULL DEFAULT 3200.0, " +
+                "queue_limit INTEGER NOT NULL DEFAULT 10000" +
                 ");";
 
         String sqlRuns = "CREATE TABLE IF NOT EXISTS benchmark_runs (" +
@@ -106,7 +131,8 @@ public class DatabaseManager {
                 "queue_limit INTEGER NOT NULL, " +
                 "status TEXT NOT NULL, " +
                 "ip_address TEXT NOT NULL, " +
-                "port INTEGER NOT NULL" +
+                "port INTEGER NOT NULL, " +
+                "request_complexity REAL" +
                 ");";
 
         String sqlTopologyLinks = "CREATE TABLE IF NOT EXISTS topology_links (" +
@@ -132,8 +158,25 @@ public class DatabaseManager {
             stmt.execute(sqlTopologyNodes);
             stmt.execute(sqlTopologyLinks);
             stmt.execute(sqlAppConfig);
+
+            // Migrate databases created before these columns existed
+            addColumnIfMissing(conn, "servers", "clock_speed_mhz", "REAL NOT NULL DEFAULT 3200.0");
+            addColumnIfMissing(conn, "servers", "queue_limit", "INTEGER NOT NULL DEFAULT 10000");
+            addColumnIfMissing(conn, "topology_nodes", "request_complexity", "REAL");
         } catch (SQLException e) {
             throw new RuntimeException("Failed to initialize database schema", e);
+        }
+    }
+
+    private static void addColumnIfMissing(Connection conn, String table, String column, String definition) throws SQLException {
+        try (Statement stmt = conn.createStatement();
+             java.sql.ResultSet rs = stmt.executeQuery("PRAGMA table_info(" + table + ");")) {
+            while (rs.next()) {
+                if (column.equalsIgnoreCase(rs.getString("name"))) return;
+            }
+        }
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition + ";");
         }
     }
 

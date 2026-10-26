@@ -18,7 +18,7 @@ public class AwsFleetBuilder {
      * - ap-southeast-1 (Singapore): ASEAN Gateway (c6i.32xlarge)
      * - ap-northeast-1 (Tokyo): East Asia Compute Hub (c6i.32xlarge)
      *
-     * Total Fleet: 3,584 vCPUs (1,792 physical cores) and ~9.2 Terabytes of RAM!
+     * Total Fleet: 28 instances, 3,584 vCPUs (1,792 physical cores) and 9 TiB (9,216 GiB) of RAM.
      */
     public static ArrayList<Server> buildHyperscaleFleet() {
         ArrayList<Server> fleet = new ArrayList<>();

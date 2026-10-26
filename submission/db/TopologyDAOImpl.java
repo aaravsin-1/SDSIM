@@ -26,12 +26,12 @@ public class TopologyDAOImpl implements TopologyDAO {
     public void saveTopologyTransaction(List<TopologyNode> nodes, List<TopologyCanvasView.Link> links) throws SQLException {
         String sqlDelLinks = "DELETE FROM topology_links;";
         String sqlDelNodes = "DELETE FROM topology_nodes;";
-        String sqlInsertNode = "INSERT INTO topology_nodes (id, name, type, x, y, region, cpu_cores, clock_speed_mhz, ram_gb, queue_limit, status, ip_address, port) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+        String sqlInsertNode = "INSERT INTO topology_nodes (id, name, type, x, y, region, cpu_cores, clock_speed_mhz, ram_gb, queue_limit, status, ip_address, port, request_complexity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
         String sqlInsertLink = "INSERT INTO topology_links (source_id, target_id, bandwidth_gbps, latency_ms, is_up, packets_routed) VALUES (?, ?, ?, ?, ?, ?);";
 
         // Also synchronize servers table for Fleet Manager
         String sqlDelServers = "DELETE FROM servers;";
-        String sqlInsertServer = "INSERT INTO servers (id, name, region, latitude, longitude, cpu_cores, ram_gb, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
+        String sqlInsertServer = "INSERT INTO servers (id, name, region, latitude, longitude, cpu_cores, ram_gb, status, clock_speed_mhz, queue_limit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
 
         try (Connection conn = dbManager.getConnection()) {
             conn.setAutoCommit(false);
@@ -53,13 +53,19 @@ public class TopologyDAOImpl implements TopologyDAO {
                     psNode.setDouble(4, n.getX());
                     psNode.setDouble(5, n.getY());
                     psNode.setString(6, n.getRegion());
-                    psNode.setInt(7, n.getType() == TopologyNode.NodeType.CLIENT ? (int) n.getRequestComplexity() : n.getCores());
+                    // Clients reuse the hardware columns for rate / RAM; complexity has its own REAL column (no truncation)
+                    psNode.setInt(7, n.getType() == TopologyNode.NodeType.CLIENT ? 0 : n.getCores());
                     psNode.setDouble(8, n.getType() == TopologyNode.NodeType.CLIENT ? n.getClientRateRps() : n.getClockSpeedMhz());
                     psNode.setDouble(9, n.getType() == TopologyNode.NodeType.CLIENT ? n.getRequestRamMb() : n.getRamGb());
                     psNode.setInt(10, n.getQueueLimit());
                     psNode.setString(11, n.getStatus());
                     psNode.setString(12, n.getIpAddress());
                     psNode.setInt(13, n.getPort());
+                    if (n.getType() == TopologyNode.NodeType.CLIENT) {
+                        psNode.setDouble(14, n.getRequestComplexity());
+                    } else {
+                        psNode.setNull(14, java.sql.Types.REAL);
+                    }
                     psNode.executeUpdate();
 
                     // Only insert into servers table if it is a SERVER node
@@ -72,6 +78,8 @@ public class TopologyDAOImpl implements TopologyDAO {
                         psServer.setInt(6, n.getCores());
                         psServer.setDouble(7, n.getRamGb());
                         psServer.setString(8, n.getStatus());
+                        psServer.setDouble(9, n.getClockSpeedMhz());
+                        psServer.setInt(10, n.getQueueLimit());
                         psServer.executeUpdate();
                     }
                 }
@@ -98,7 +106,7 @@ public class TopologyDAOImpl implements TopologyDAO {
 
     @Override
     public List<TopologyNode> loadNodes() throws SQLException {
-        String sql = "SELECT id, name, type, x, y, region, cpu_cores, clock_speed_mhz, ram_gb, queue_limit, status, ip_address, port FROM topology_nodes;";
+        String sql = "SELECT id, name, type, x, y, region, cpu_cores, clock_speed_mhz, ram_gb, queue_limit, status, ip_address, port, request_complexity FROM topology_nodes;";
         List<TopologyNode> list = new ArrayList<>();
 
         try (Connection conn = dbManager.getConnection();
@@ -119,6 +127,8 @@ public class TopologyDAOImpl implements TopologyDAO {
                 String status = rs.getString("status");
                 String ip = rs.getString("ip_address");
                 int port = rs.getInt("port");
+                double complexity = rs.getDouble("request_complexity");
+                if (rs.wasNull()) complexity = cores; // Rows saved before the column existed stored it in cpu_cores
 
                 TopologyNode.NodeType type = TopologyNode.NodeType.valueOf(typeStr);
                 Location loc = Location.MUMBAI;
@@ -130,7 +140,7 @@ public class TopologyDAOImpl implements TopologyDAO {
                 TopologyNode node = new TopologyNode(id, name, type, x, y, loc, cores, clock, ram, queue, ip, port);
                 if (type == TopologyNode.NodeType.CLIENT) {
                     if (clock > 0) node.setClientRateRps(clock);
-                    if (cores > 0) node.setRequestComplexity(cores);
+                    if (complexity > 0) node.setRequestComplexity(complexity);
                     if (ram > 0) node.setRequestRamMb(ram);
                     node.determineWorkloadType();
                 }

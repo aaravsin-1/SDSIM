@@ -5,3 +5,6 @@ out/
 build/
 src/
 *.db
+# JMH annotation-processor output (regenerated on compile)
+jmh_generated/
+submission/benchmarks/submission/

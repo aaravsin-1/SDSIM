@@ -19,8 +19,17 @@ public class ServerEntity {
     private int cpuCores;
     private double ramGb;
     private String status;
+    private double clockSpeedMhz = 3200.0;
+    private int queueLimit = 10000;
 
     public ServerEntity() {
+    }
+
+    public ServerEntity(String id, String name, String region, double latitude, double longitude, int cpuCores, double ramGb,
+                        String status, double clockSpeedMhz, int queueLimit) {
+        this(id, name, region, latitude, longitude, cpuCores, ramGb, status);
+        this.clockSpeedMhz = clockSpeedMhz;
+        this.queueLimit = queueLimit;
     }
 
     public ServerEntity(String id, String name, String region, double latitude, double longitude, int cpuCores, double ramGb, String status) {
@@ -43,7 +52,8 @@ public class ServerEntity {
         double lon = server.L != null ? server.L.longitude : 72.8777;
         int cores = (server.S != null && server.S.Cpu != null) ? server.S.Cpu.cores : server.n_cores;
         double ram = (server.S != null && server.S.Ram != null) ? (server.S.Ram.ram / 1024.0) : (server.available_ram / 1024.0);
-        return new ServerEntity(Integer.toString(server.sid), server.name, region, lat, lon, cores, ram, status != null ? status : server.status);
+        return new ServerEntity(Integer.toString(server.sid), server.name, region, lat, lon, cores, ram,
+                status != null ? status : server.status, server.clock_speed, server.queueLimit);
     }
 
     /**
@@ -56,8 +66,8 @@ public class ServerEntity {
         } catch (Exception e) {
             loc = Location.MUMBAI;
         }
-        Specs specs = Specs.standard(ramGb * 1024.0, 3200.0, cpuCores);
-        Server s = new Server(name, loc, specs, 10000);
+        Specs specs = Specs.standard(ramGb * 1024.0, clockSpeedMhz, cpuCores);
+        Server s = new Server(name, loc, specs, queueLimit);
         s.status = status;
         return s;
     }
@@ -118,6 +128,22 @@ public class ServerEntity {
         this.ramGb = ramGb;
     }
 
+    public double getClockSpeedMhz() {
+        return clockSpeedMhz;
+    }
+
+    public void setClockSpeedMhz(double clockSpeedMhz) {
+        this.clockSpeedMhz = clockSpeedMhz;
+    }
+
+    public int getQueueLimit() {
+        return queueLimit;
+    }
+
+    public void setQueueLimit(int queueLimit) {
+        this.queueLimit = queueLimit;
+    }
+
     public String getStatus() {
         return status;
     }
@@ -150,6 +176,8 @@ public class ServerEntity {
                 ", cpuCores=" + cpuCores +
                 ", ramGb=" + ramGb +
                 ", status='" + status + '\'' +
+                ", clockSpeedMhz=" + clockSpeedMhz +
+                ", queueLimit=" + queueLimit +
                 '}';
     }
 }

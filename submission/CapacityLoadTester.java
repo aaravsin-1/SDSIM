@@ -8,7 +8,7 @@ import java.util.*;
  * sustainable throughput of any server topology and load balancing configuration.
  *
  * Evaluates:
- *  1. Theoretical Peak Capacity via Little's Law and M/M/c queuing models.
+ *  1. Theoretical Peak Capacity via the Utilization Law (X_max = effective cores / service time), SMT-aware.
  *  2. Safe Operating Capacity (SLA compliant: Pass Rate >= 99%, P99 <= SLA threshold).
  *  3. Knee of the Curve: the arrival rate where queue wait times begin to spike non-linearly.
  *  4. Breaking Point: the arrival rate where servers drop requests due to buffer/RAM exhaustion.
@@ -59,19 +59,23 @@ public class CapacityLoadTester {
                                               double slaMaxP99Seconds, double slaMinPassRate) {
         CapacityReport report = new CapacityReport();
 
-        // 1. Calculate Theoretical Maximum Capacity (Little's Law & Core Parallelism)
+        // 1. Calculate Theoretical Maximum Capacity (Utilization Law & Core Parallelism)
+        // Each server contributes (effective SMT core-equivalents * clock) megacycles per second.
         int totalCores = 0;
-        double weightedSpeedSum = 0.0;
+        double effectiveCores = 0.0;
+        double clusterMegacyclesPerSec = 0.0;
         for (Server s : cluster) {
             totalCores += s.n_cores;
-            weightedSpeedSum += (s.n_cores * s.clock_speed);
+            double eff = s.S.Cpu.getEffectiveCoreCapacity();
+            effectiveCores += eff;
+            clusterMegacyclesPerSec += eff * s.clock_speed;
         }
-        double avgClockSpeed = totalCores > 0 ? (weightedSpeedSum / totalCores) : 3200.0;
-        double avgComplexity = 100.0; // Standard 100 instruction work unit
-        double avgServiceTimeSec = avgComplexity / avgClockSpeed; // Service time per core
+        double avgClockSpeed = effectiveCores > 0 ? (clusterMegacyclesPerSec / effectiveCores) : 3200.0;
+        double avgComplexity = 100.0; // Standard 100 megacycle work unit
+        double avgServiceTimeSec = avgComplexity / avgClockSpeed; // Unloaded service time per core
 
-        // Max theoretical throughput: Cores / ServiceTime
-        report.theoreticalMaxReqPerSec = totalCores / avgServiceTimeSec;
+        // Max theoretical throughput: total compute / work per request
+        report.theoreticalMaxReqPerSec = clusterMegacyclesPerSec / avgComplexity;
 
         System.out.println("============================================================================================================");
         System.out.println(" AUTOMATED CAPACITY PLANNING & RAMP-UP LOAD TEST");
@@ -80,8 +84,8 @@ public class CapacityLoadTester {
                 cluster.size(), totalCores, avgClockSpeed);
         System.out.printf("  Load Balancing Algorithm  : %s%n", algo.getName());
         System.out.printf("  Target SLA Constraints    : P99 Latency <= %.2fs, Pass Rate >= %.1f%%%n", slaMaxP99Seconds, slaMinPassRate);
-        System.out.printf("  Theoretical Peak Limit    : %,10.1f req/sec (Little's Law: %d cores / %.4fs)%n%n",
-                report.theoreticalMaxReqPerSec, totalCores, avgServiceTimeSec);
+        System.out.printf("  Theoretical Peak Limit    : %,10.1f req/sec (Utilization Law: %.1f effective cores of %d vCPUs / %.4fs)%n%n",
+                report.theoreticalMaxReqPerSec, effectiveCores, totalCores, avgServiceTimeSec);
 
         // Ramp-up rates: 25%, 50%, 75%, 90%, 100%, 115%, 130%, 150% of theoretical capacity
         double[] loadPercentages = { 0.25, 0.50, 0.75, 0.90, 1.00, 1.15, 1.30, 1.50 };
@@ -90,7 +94,7 @@ public class CapacityLoadTester {
         double breakingPoint = -1.0;
 
         for (double pct : loadPercentages) {
-            double targetRate = Math.max(1000.0, report.theoreticalMaxReqPerSec * pct);
+            double targetRate = Math.max(1.0, report.theoreticalMaxReqPerSec * pct);
             int batchSize = Math.min(50000, Math.max(5000, (int) (targetRate * 0.25))); // 250ms traffic burst
 
             // Rebuild fresh identical cluster for each test step preserving physical cores and SMT profiles
@@ -108,6 +112,7 @@ public class CapacityLoadTester {
                 workload.add(new Request("LoadReq-" + i, work, new Time(arrivalTime), Location.MUMBAI));
             }
 
+            algo.reset(); // Each ramp step must start from a clean algorithm state
             LoadBalancer lb = new LoadBalancer(stepCluster, algo);
             lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
             Simulation sim = new Simulation(lb, workload, ReliabilityPolicy.disabled());
@@ -115,13 +120,14 @@ public class CapacityLoadTester {
             sim.run();
 
             SimulationStats stats = sim.getStats();
-            int drops = stats.totalDroppedRam + stats.totalDroppedQueue + stats.totalDroppedTimeout;
+            int drops = stats.getTotalDropped();
             double passRate = (stats.totalCompleted * 100.0) / Math.max(1, stats.totalSubmitted);
             boolean slaPassed = (passRate >= slaMinPassRate) && (stats.p99Latency <= slaMaxP99Seconds);
 
             String bottleneck = "None (Healthy)";
             if (drops > 0) {
-                bottleneck = stats.totalDroppedRam > 0 ? "RAM OOM" : "Queue Overflow";
+                bottleneck = stats.totalDroppedRam > 0 ? "RAM OOM"
+                        : stats.totalDroppedQueue > 0 ? "Queue Overflow" : "Timeouts / Failures";
             } else if (stats.p99Latency > slaMaxP99Seconds) {
                 bottleneck = "CPU Queue Wait (SLA Breach)";
             }

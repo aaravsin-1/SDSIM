@@ -37,7 +37,8 @@ public class CPU {
         this.clockspeed = clockspeed;
         this.cores = cores;
         this.physicalCores = physicalCores > 0 ? physicalCores : Math.max(1, cores / 2);
-        this.smtAggregateScalingGain = smtAggregateScalingGain > 1.0 ? smtAggregateScalingGain : 1.30;
+        // A gain of 1.0 (or less) means no SMT benefit: hyperthreads add no throughput and no slowdown
+        this.smtAggregateScalingGain = smtAggregateScalingGain > 0.0 ? smtAggregateScalingGain : 1.30;
         this.architectureProfile = (Math.abs(smtAggregateScalingGain - 1.35) < 0.02)
                 ? CpuArchitectureProfile.AMD_ZEN3_MEASURED
                 : (smtAggregateScalingGain <= 1.05 ? CpuArchitectureProfile.GENERIC_UNTHREADED : CpuArchitectureProfile.INTEL_ICELAKE_PROJECTED);
@@ -50,6 +51,18 @@ public class CPU {
 
     public CPU(double clockspeed, int cores) {
         this(clockspeed, cores, Math.max(1, cores / 2), 1.30);
+    }
+
+    /**
+     * Sustained throughput of the CPU in unthreaded-core equivalents when every vCPU is busy.
+     * E.g. 64 vCPUs on 32 physical cores with gamma = 1.30 deliver 41.6 core-equivalents.
+     */
+    public double getEffectiveCoreCapacity() {
+        if (cores <= physicalCores || smtAggregateScalingGain <= 1.0) {
+            return cores;
+        }
+        double maxSlowdown = 2.0 / smtAggregateScalingGain;
+        return cores / maxSlowdown;
     }
 
     /**
@@ -68,12 +81,14 @@ public class CPU {
      *   Under partial saturation, contention scales linearly with the fraction of sharing cores:
      *     contentionRatio = (activeCores - physicalCores) / (cores - physicalCores)
      *     smtSlowdownFactor = 1.0 + (maxSlowdown - 1.0) * contentionRatio
+     *   A gain of 1.0 (e.g. GENERIC_UNTHREADED) disables the SMT model entirely.
+     *   The duration is fixed when the request starts, using the core occupancy at that instant.
      */
     public synchronized double calculateDuration(double complexity) {
         if (complexity <= 0) return 0.0001;
         double baseDuration = complexity / clockspeed;
 
-        if (cores > physicalCores && activeCores > physicalCores) {
+        if (cores > physicalCores && activeCores > physicalCores && smtAggregateScalingGain > 1.0) {
             double maxSlowdown = 2.0 / smtAggregateScalingGain;
             double smtContentionRatio = (double) (activeCores - physicalCores) / (cores - physicalCores);
             double smtSlowdownFactor = 1.0 + ((maxSlowdown - 1.0) * smtContentionRatio);

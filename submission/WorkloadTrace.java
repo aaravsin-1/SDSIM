@@ -129,7 +129,10 @@ public class WorkloadTrace {
         public Request nextRequest(double arrivalTimestamp) {
             if (!hasMoreRequests()) return null;
             Work w = preGeneratedWorkloads.get(currentRequestIndex);
-            Request req = new Request("user-" + userId + "-req-" + currentRequestIndex, w, new Time(arrivalTimestamp), userLocation);
+            // Fresh Work copy so re-running the session never shares mutable state with an earlier run
+            Request req = new Request("user-" + userId + "-req-" + currentRequestIndex, new Work(w.ram, w.complexity),
+                    new Time(arrivalTimestamp), userLocation);
+            req.sessionUserId = userId;
             currentRequestIndex++;
             return req;
         }
@@ -137,6 +140,11 @@ public class WorkloadTrace {
         public double getThinkTimeForLastRequest() {
             int idx = Math.max(0, currentRequestIndex - 1);
             return preGeneratedThinkTimes.get(idx);
+        }
+
+        /** Rewinds the session so the same pre-generated workload can be replayed. */
+        public void reset() {
+            currentRequestIndex = 0;
         }
 
         public int getCurrentRequestIndex() {
@@ -238,12 +246,16 @@ public class WorkloadTrace {
 
     private static Location sampleLocation(Map<Location, Double> geo, Random rng) {
         if (geo == null || geo.isEmpty()) return Location.MUMBAI;
+        // Iterate in enum order: Map.of / HashMap iteration order varies between JVM runs,
+        // which would otherwise make the same seed produce different traces.
+        List<Map.Entry<Location, Double>> entries = new ArrayList<>(geo.entrySet());
+        entries.sort(Comparator.comparingInt(e -> e.getKey().ordinal()));
         double p = rng.nextDouble();
         double cum = 0.0;
-        for (Map.Entry<Location, Double> e : geo.entrySet()) {
+        for (Map.Entry<Location, Double> e : entries) {
             cum += e.getValue();
             if (p <= cum) return e.getKey();
         }
-        return Location.MUMBAI;
+        return entries.get(entries.size() - 1).getKey();
     }
 }

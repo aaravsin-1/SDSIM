@@ -22,6 +22,11 @@ public class Simulation {
     public ReliabilityPolicy reliabilityPolicy = ReliabilityPolicy.disabled();
     private final Random rand = new Random(42);
     private SimulationStats lastStats;
+    private final Map<Integer, Server> serverBySid = new HashMap<>();
+    private double lastActivityTime = 0.0;
+
+    /** When true, events after {@code stop} seconds are not processed (set by the stop-horizon constructor). */
+    public boolean enforceStopTime = false;
 
     public List<WorkloadTrace.ClosedUserSession> closedUserSessions = new ArrayList<>();
     private final Map<Integer, WorkloadTrace.ClosedUserSession> sessionByUserId = new HashMap<>();
@@ -34,6 +39,7 @@ public class Simulation {
     public Simulation(int stop, ArrayList<Server> serverList, ArrayList<Request> requestList) {
         this.start = 0;
         this.stop = stop;
+        this.enforceStopTime = true;
         this.current_time = new Time(start);
         this.ServerList = serverList != null ? serverList : new ArrayList<>();
         this.RequestList = requestList != null ? requestList : new ArrayList<>();
@@ -74,26 +80,21 @@ public class Simulation {
         eventQueue.clear();
         sessionByUserId.clear();
         current_time = new Time(start);
+        lastActivityTime = start;
 
         if (closedUserSessions != null && !closedUserSessions.isEmpty()) {
             RequestList.clear();
             for (WorkloadTrace.ClosedUserSession s : closedUserSessions) {
+                s.reset(); // Sessions are stateful; rewind so the same population can be re-simulated
                 sessionByUserId.put(s.userId, s);
                 Request firstReq = s.nextRequest(0.0);
                 if (firstReq != null) {
-                    if (reliabilityPolicy.enableTimeouts) {
-                        firstReq.timeoutSeconds = reliabilityPolicy.timeoutSeconds;
-                    }
                     RequestList.add(firstReq);
                     eventQueue.add(new Event(firstReq.simTime.time, EventType.REQUEST_ARRIVAL, firstReq));
                 }
             }
         } else {
             for (Request r : RequestList) {
-                if (reliabilityPolicy.enableTimeouts) {
-                    r.timeoutSeconds = reliabilityPolicy.timeoutSeconds;
-                }
-
                 double time = r.simTime != null ? r.simTime.time : 0.0;
                 scheduledRequests.computeIfAbsent(time, t -> new ArrayList<>()).add(r);
 
@@ -120,114 +121,33 @@ public class Simulation {
 
     /**
      * Executes the complete Discrete Event Simulation using the priority queue.
-     * Accurately models network propagation, server backlogs, multi-core execution,
-     * gateway timeouts (HTTP 504), and client retries with backoff.
+     * Models network propagation in both directions, server backlogs, multi-core execution,
+     * end-to-end client timeouts (HTTP 504), and client retries with backoff.
      */
     public int run() {
         init();
 
-        // Track per-server in-flight discrete requests
-        Map<Server, List<ActiveRequest>> serverActiveTasks = new HashMap<>();
+        serverBySid.clear();
         for (Server s : ServerList) {
-            serverActiveTasks.put(s, new ArrayList<>());
+            serverBySid.put(s.sid, s);
         }
 
         while (!eventQueue.isEmpty()) {
             Event event = eventQueue.poll();
+            if (enforceStopTime && event.timestamp > stop) {
+                break;
+            }
             current_time = new Time(event.timestamp);
 
             switch (event.type) {
-                case REQUEST_ARRIVAL -> {
-                    // 1. Request arrives at Load Balancer
-                    Request req = event.request;
-                    Server target = loadBalancer.route(req, current_time.time);
-
-                    if (target != null) {
-                        // Schedule dispatch event at target server after network propagation delay
-                        eventQueue.add(new Event(req.dispatchTime, EventType.REQUEST_DISPATCH, req, target));
-                    } else {
-                        // Dropped at LB -> evaluate retry policy
-                        req.markDropped(RequestStatus.DROPPED_BACKLOG_FULL, current_time.time);
-                        checkAndScheduleRetry(req);
-                    }
-                }
-
-                case REQUEST_DISPATCH -> {
-                    // 2. Request reaches target server
-                    Request req = event.request;
-                    Server srv = event.server;
-
-                    if (srv.S.Cpu.hasIdleCore() && srv.canAccept(req)) {
-                        // Start immediately on idle core
-                        startProcessing(req, srv, serverActiveTasks);
-                    } else if (srv.canAccept(req)) {
-                        // Queue into server backlog
-                        srv.add(req);
-                        req.markQueued(current_time.time);
-                    } else {
-                        // Backlog overflow -> drop request
-                        req.markDropped(RequestStatus.DROPPED_BACKLOG_FULL, current_time.time);
-                        srv.totalFailedQueue++;
-                        srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
-                        loadBalancer.getAlgorithm().onRequestDropped(req, srv, current_time.time, RequestStatus.DROPPED_BACKLOG_FULL);
-                        checkAndScheduleRetry(req);
-                    }
-                }
-
-                case REQUEST_COMPLETION -> {
-                    // 3. Request finishes processing on server CPU core
-                    Request req = event.request;
-                    Server srv = event.server;
-
-                    srv.S.Cpu.releaseCore();
-                    srv.finishWork(req.unit);
-                    req.markCompleted(current_time.time);
-                    srv.totalCompleted++;
-                    srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
-                    loadBalancer.getAlgorithm().onRequestCompleted(req, srv, current_time.time, req.completionTime - req.arrivalTime);
-
-                    // If closed-loop interactive user session, schedule next request dynamically
-                    if (!sessionByUserId.isEmpty() && req.query != null && req.query.startsWith("user-")) {
-                        try {
-                            String[] parts = req.query.split("-");
-                            if (parts.length >= 2) {
-                                int uId = Integer.parseInt(parts[1]);
-                                WorkloadTrace.ClosedUserSession sess = sessionByUserId.get(uId);
-                                if (sess != null && sess.hasMoreRequests()) {
-                                    double nextArrival = current_time.time + sess.getThinkTimeForLastRequest();
-                                    Request nextReq = sess.nextRequest(nextArrival);
-                                    if (nextReq != null) {
-                                        if (reliabilityPolicy.enableTimeouts) {
-                                            nextReq.timeoutSeconds = reliabilityPolicy.timeoutSeconds;
-                                        }
-                                        RequestList.add(nextReq);
-                                        eventQueue.add(new Event(nextArrival, EventType.REQUEST_ARRIVAL, nextReq));
-                                    }
-                                }
-                            }
-                        } catch (Exception ignored) {}
-                    }
-
-                    // If server backlog has waiting requests, pop until we find one that hasn't timed out
-                    while (!srv.backlogQueue.isEmpty()) {
-                        Request nextInQueue = srv.backlogQueue.poll();
-
-                        // Check client gateway timeout (HTTP 504)
-                        if (reliabilityPolicy.enableTimeouts && (current_time.time - nextInQueue.dispatchTime) > reliabilityPolicy.timeoutSeconds) {
-                            nextInQueue.markDropped(RequestStatus.DROPPED_TIMEOUT, current_time.time);
-                            srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
-                            checkAndScheduleRetry(nextInQueue);
-                            continue; // Discard stale request, check next
-                        }
-
-                        startProcessing(nextInQueue, srv, serverActiveTasks);
-                        break;
-                    }
-                }
+                case REQUEST_ARRIVAL -> handleArrival(event.request);
+                case REQUEST_DISPATCH -> handleDispatch(event.request, event.server);
+                case REQUEST_COMPLETION -> handleCompletion(event.request, event.server);
+                case REQUEST_TIMEOUT -> handleTimeout(event.request);
             }
         }
 
-        // Drain Phase: Reconcile any remaining in-flight requests in backlogs
+        // Drain Phase: only reachable when the stop horizon cut the run short
         for (Server s : ServerList) {
             while (!s.backlogQueue.isEmpty()) {
                 Request unserviced = s.backlogQueue.poll();
@@ -237,7 +157,7 @@ public class Simulation {
             }
         }
 
-        this.lastStats = new SimulationStats(loadBalancer.getAlgorithm().getName(), RequestList, ServerList, current_time.time);
+        this.lastStats = new SimulationStats(loadBalancer.getAlgorithm().getName(), RequestList, ServerList, lastActivityTime);
         this.end();
         return 0;
     }
@@ -246,59 +166,184 @@ public class Simulation {
         return RequestList;
     }
 
-    private void startProcessing(Request req, Server srv, Map<Server, List<ActiveRequest>> serverActiveTasks) {
-        // Stochastic random application exception check (HTTP 500)
-        if (reliabilityPolicy.baselineExceptionRate > 0 && rand.nextDouble() < reliabilityPolicy.baselineExceptionRate) {
-            req.markDropped(RequestStatus.FAILED, current_time.time);
-            srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
-            checkAndScheduleRetry(req);
+    private double now() {
+        return current_time.time;
+    }
 
-            if (!srv.backlogQueue.isEmpty()) {
-                Request next = srv.backlogQueue.poll();
-                startProcessing(next, srv, serverActiveTasks);
-            }
-            return;
+    private void touch(double time) {
+        lastActivityTime = Math.max(lastActivityTime, time);
+    }
+
+    private void handleArrival(Request req) {
+        touch(now());
+        if (reliabilityPolicy.enableTimeouts) {
+            req.timeoutSeconds = reliabilityPolicy.timeoutSeconds;
+            eventQueue.add(new Event(req.getDeadline(), EventType.REQUEST_TIMEOUT, req));
         }
 
-        srv.S.Cpu.acquireCore();
-        req.markStarted(current_time.time);
+        Server target = loadBalancer.route(req, now());
+        if (target != null) {
+            // Schedule dispatch event at target server after network propagation delay
+            eventQueue.add(new Event(req.dispatchTime, EventType.REQUEST_DISPATCH, req, target));
+        } else {
+            // Dropped at LB (route() already marked it DROPPED_BACKLOG_FULL)
+            req.markDropped(RequestStatus.DROPPED_BACKLOG_FULL, now());
+            afterFailure(req, now());
+        }
+    }
+
+    private void handleDispatch(Request req, Server srv) {
+        if (req.status.isFinished()) {
+            // Client timed out while the request was in transit; the server discards it on arrival
+            srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
+            return;
+        }
+        touch(now());
+
+        if (srv.S.Cpu.hasIdleCore() && srv.backlogQueue.isEmpty()) {
+            // Start immediately on idle core
+            tryStart(req, srv);
+        } else if (srv.backlogQueue.size() < srv.queueLimit) {
+            // Queue into server backlog
+            srv.add(req);
+            req.markQueued(now());
+        } else {
+            // Backlog overflow -> drop request
+            srv.totalFailedQueue++;
+            dropAtServer(req, srv, RequestStatus.DROPPED_BACKLOG_FULL);
+        }
+    }
+
+    private void handleCompletion(Request req, Server srv) {
+        touch(now());
+        srv.S.Cpu.releaseCore();
+        srv.finishWork(req.unit);
+        srv.activeRequests.remove(req);
+        srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
+
+        if (req.status == RequestStatus.PROCESSING) {
+            Location clientLoc = req.clientLocation != null ? req.clientLocation : Location.MUMBAI;
+            double clientReceiveTime = now() + loadBalancer.oneWayLatencySeconds(clientLoc, srv);
+            srv.totalCompleted++;
+
+            if (reliabilityPolicy.enableTimeouts && clientReceiveTime > req.getDeadline()) {
+                // The response is still on the wire when the client's deadline expires
+                double deadline = req.getDeadline();
+                req.markDropped(RequestStatus.DROPPED_TIMEOUT, deadline);
+                loadBalancer.getAlgorithm().onRequestDropped(req, srv, deadline, RequestStatus.DROPPED_TIMEOUT);
+                touch(deadline);
+                afterFailure(req, deadline);
+            } else {
+                req.markCompleted(now(), clientReceiveTime);
+                loadBalancer.getAlgorithm().onRequestCompleted(req, srv, now(), clientReceiveTime - req.arrivalTime);
+                touch(clientReceiveTime);
+                scheduleNextSessionRequest(req, clientReceiveTime);
+            }
+        }
+        // Otherwise the client already timed out; the server just finished orphaned work
+
+        drainBacklog(srv);
+    }
+
+    private void handleTimeout(Request req) {
+        if (req.status.isFinished()) {
+            return; // Response already delivered (or request already failed)
+        }
+        touch(now());
+        Server srv = serverBySid.get(req.assignedServerId);
+
+        if (req.status == RequestStatus.QUEUED && srv != null) {
+            srv.backlogQueue.remove(req);
+            srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
+        }
+        // DISPATCHED: in-flight count is released when it reaches the server (handleDispatch).
+        // PROCESSING: the server keeps executing; the core and count are released on completion.
+
+        req.markDropped(RequestStatus.DROPPED_TIMEOUT, now());
+        if (srv != null) {
+            loadBalancer.getAlgorithm().onRequestDropped(req, srv, now(), RequestStatus.DROPPED_TIMEOUT);
+        }
+        afterFailure(req, now());
+    }
+
+    /**
+     * Starts queued requests while the server has idle cores. Iterative (not recursive), so a long
+     * backlog of requests that each fail with OOM cannot overflow the stack.
+     */
+    private void drainBacklog(Server srv) {
+        while (srv.S.Cpu.hasIdleCore() && !srv.backlogQueue.isEmpty()) {
+            tryStart(srv.backlogQueue.poll(), srv);
+        }
+    }
+
+    private void tryStart(Request req, Server srv) {
+        // Stochastic random application exception check (HTTP 500)
+        if (reliabilityPolicy.baselineExceptionRate > 0 && rand.nextDouble() < reliabilityPolicy.baselineExceptionRate) {
+            dropAtServer(req, srv, RequestStatus.FAILED);
+            return;
+        }
 
         // Attempt memory allocation
         if (!srv.S.Ram.allocate(req.unit.ram)) {
             // Out of RAM (HTTP 503 / OOM)
-            srv.S.Cpu.releaseCore();
-            req.markDropped(RequestStatus.DROPPED_RAM_OVERLOAD, current_time.time);
             srv.totalFailedRam++;
-            srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
-            loadBalancer.getAlgorithm().onRequestDropped(req, srv, current_time.time, RequestStatus.DROPPED_RAM_OVERLOAD);
-            checkAndScheduleRetry(req);
-
-            // Check if another waiting request can run with less RAM
-            if (!srv.backlogQueue.isEmpty()) {
-                Request next = srv.backlogQueue.poll();
-                startProcessing(next, srv, serverActiveTasks);
-            }
+            dropAtServer(req, srv, RequestStatus.DROPPED_RAM_OVERLOAD);
             return;
         }
 
+        srv.S.Cpu.acquireCore();
+        req.markStarted(now());
+        srv.activeRequests.add(req);
+
         double duration = srv.S.Cpu.calculateDuration(req.unit.complexity);
         srv.totalCoreBusyTime += duration;
-        double completionTime = current_time.time + duration;
 
         // Schedule completion event
-        eventQueue.add(new Event(completionTime, EventType.REQUEST_COMPLETION, req, srv));
+        eventQueue.add(new Event(now() + duration, EventType.REQUEST_COMPLETION, req, srv));
     }
 
-    private void checkAndScheduleRetry(Request failedReq) {
-        if (reliabilityPolicy.enableRetries && failedReq.canRetry(reliabilityPolicy.maxRetries)) {
-            double retryArrival = current_time.time + reliabilityPolicy.retryBackoffSeconds;
-            Request retry = failedReq.createRetry(retryArrival);
-            RequestList.add(retry);
-            eventQueue.add(new Event(retryArrival, EventType.REQUEST_ARRIVAL, retry));
+    private void dropAtServer(Request req, Server srv, RequestStatus reason) {
+        req.markDropped(reason, now());
+        srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
+        loadBalancer.getAlgorithm().onRequestDropped(req, srv, now(), reason);
+        afterFailure(req, now());
+    }
+
+    /**
+     * A request failed at failTime: the client either retries it or (in a closed loop) moves on.
+     */
+    private void afterFailure(Request failedReq, double failTime) {
+        if (!checkAndScheduleRetry(failedReq, failTime)) {
+            scheduleNextSessionRequest(failedReq, failTime);
         }
     }
 
-    private record ActiveRequest(Request req, double completionTime) {}
+    private boolean checkAndScheduleRetry(Request failedReq, double failTime) {
+        if (reliabilityPolicy.enableRetries && failedReq.canRetry(reliabilityPolicy.maxRetries)) {
+            double retryArrival = failTime + reliabilityPolicy.retryBackoffSeconds;
+            Request retry = failedReq.createRetry(retryArrival);
+            RequestList.add(retry);
+            eventQueue.add(new Event(retryArrival, EventType.REQUEST_ARRIVAL, retry));
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Closed-loop users think after each finished request (success or final failure), then send the next one.
+     */
+    private void scheduleNextSessionRequest(Request finishedReq, double finishTime) {
+        if (finishedReq.sessionUserId < 0) return;
+        WorkloadTrace.ClosedUserSession sess = sessionByUserId.get(finishedReq.sessionUserId);
+        if (sess == null || !sess.hasMoreRequests()) return;
+
+        double nextArrival = finishTime + sess.getThinkTimeForLastRequest();
+        Request nextReq = sess.nextRequest(nextArrival);
+        if (nextReq != null) {
+            RequestList.add(nextReq);
+            eventQueue.add(new Event(nextArrival, EventType.REQUEST_ARRIVAL, nextReq));
+        }
+    }
 
     public void end() {
         if (printReportOnEnd) {

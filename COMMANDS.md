@@ -9,9 +9,10 @@ Complete reference handbook containing all commands to compile, test, benchmark,
 | Action | Command |
 |---|---|
 | **Launch Desktop GUI** | `./run_gui.sh` |
-| **Compile Entire Project** | `javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics -cp "bin:lib/*:lib/javafx/*" $(find submission -name "*.java") && cp submission/gui/scientific_theme.css bin/submission/gui/` |
-| **Run Exhaustive Test Suite (695 tests)** | `java -cp "bin:lib/*:lib/javafx/*" submission.ExhaustiveSuiteTests` |
-| **Run Unit Tests (43 tests)** | `java -cp "bin:lib/*:lib/javafx/*" submission.UnitTests` |
+| **Compile Entire Project** | `javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics -cp "bin:lib/*:lib/javafx/*:lib/jmh/*" $(find submission -name "*.java") && cp submission/gui/scientific_theme.css bin/submission/gui/` |
+| **Run Exhaustive Test Suite (695 assertions)** | `java -cp "bin:lib/*:lib/javafx/*" submission.ExhaustiveSuiteTests` |
+| **Run Unit Tests (43 tests + exhaustive suite)** | `java -cp "bin:lib/*:lib/javafx/*" submission.UnitTests` |
+| **Run Model Invariant & Regression Tests** | `java -cp "bin:lib/*:lib/javafx/*" submission.ModelInvariantTests` |
 | **Run Interactive CLI Menu** | `java -cp "bin:lib/*:lib/javafx/*" submission.Main` |
 | **Run SOTA Algorithm Experiment** | `java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.SotaAlgorithmsExperiment` |
 | **Run Enterprise Capacity Planner** | `java -cp "bin:lib/*:lib/javafx/*" submission.examples.EnterpriseCapacityPlanner` |
@@ -42,7 +43,7 @@ mkdir -p bin
 javac -d bin \
       --module-path lib/javafx \
       --add-modules javafx.controls,javafx.fxml,javafx.graphics \
-      -cp "bin:lib/*:lib/javafx/*" \
+      -cp "bin:lib/*:lib/javafx/*:lib/jmh/*" \
       $(find submission -name "*.java")
 ```
 
@@ -92,6 +93,8 @@ Validates core discrete-event ordering, queuing theory conservation laws, multi-
 java -cp "bin:lib/*:lib/javafx/*" submission.ExhaustiveSuiteTests
 ```
 
+All suites run against a temporary SQLite file; they never modify your `jplb.db`.
+
 ### 5.2 Unit Tests Suite (43 Unit Tests)
 Validates fundamental units, algorithm correctness, server capacities, and routing distribution:
 
@@ -118,7 +121,7 @@ java -cp "bin:lib/*:lib/javafx/*" submission.Main
 ```
 
 Menu options include:
-- `[1]` Compare all 6 load balancing algorithms
+- `[1]` Compare all 7 load balancing algorithms
 - `[2]` Run simulation from `config.json`
 - `[3]` Interactive CLI request input
 - `[4]` ParalleX / HPX real-time concurrency mode
@@ -129,7 +132,7 @@ Menu options include:
 - `[9]` Exit
 
 ### 6.2 Amazon AWS Hyperscale Multi-Region Benchmark
-Simulates a multi-region cloud fleet across 6 AWS Regions (3,072 vCPUs, 9.2 TB RAM) processing massive workloads:
+Simulates a multi-region cloud fleet across 6 AWS Regions (28 instances, 3,584 vCPUs, 9 TiB RAM) processing massive workloads:
 
 ```bash
 java -cp "bin:lib/*:lib/javafx/*" submission.AwsHyperScaleBenchmark
@@ -184,7 +187,7 @@ java -cp "bin:lib/*:lib/javafx/*" submission.examples.SotaAlgorithmsExperiment
 ```
 
 ### Example 8: Database Integration (Unit 4 JDBC, DAO, & Atomic Transactions)
-Verifies SQLite schema creation, CRUD operations on server fleets, and atomic commit/rollback transaction safety:
+Verifies SQLite schema creation, CRUD operations on server fleets, and atomic commit/rollback transaction safety. Uses its own `jplb_demo.db`, so it never clears the Studio database:
 ```bash
 java --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.examples.DatabaseIntegrationExample
 ```
@@ -254,7 +257,7 @@ The database and tables will be recreated automatically on the next launch or si
 
 - **Rebuild and launch GUI in one step:**
   ```bash
-  javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics -cp "bin:lib/*:lib/javafx/*" $(find submission -name "*.java") && cp submission/gui/scientific_theme.css bin/submission/gui/ && ./run_gui.sh
+  javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics -cp "bin:lib/*:lib/javafx/*:lib/jmh/*" $(find submission -name "*.java") && cp submission/gui/scientific_theme.css bin/submission/gui/ && ./run_gui.sh
   ```
 
 - **Run all automated verification tests back-to-back:**

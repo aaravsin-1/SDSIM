@@ -133,7 +133,7 @@ public class FleetManagerView extends BorderPane {
         hud.add(fanBox, 1, 1);
 
         // Column 3: CPU Temp & Firmware
-        Label lblTemp = new Label("Chassis Temp: ");
+        Label lblTemp = new Label("Chassis Temp (model): ");
         lblTemp.setStyle("-fx-font-weight: bold; -fx-text-fill: #495057; -fx-font-size: 11px;");
         cpuTempVal.setStyle("-fx-text-fill: #1b5e20; -fx-font-weight: bold;");
         HBox tempBox = new HBox(4, lblTemp, cpuTempVal);

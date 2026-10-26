@@ -15,6 +15,7 @@ public class SimulationStats {
     public int totalFailed;
     public int totalInFlight;
     public int totalRetriesAttempted;
+    public int totalOriginalRequests; // Client requests excluding retry attempts
     public double totalSimTimeSeconds;
     public double throughputReqPerSec;
 
@@ -99,6 +100,8 @@ public class SimulationStats {
             }
             if (r.retryCount > 0) {
                 totalRetriesAttempted++;
+            } else {
+                totalOriginalRequests++;
             }
         }
 
@@ -115,15 +118,15 @@ public class SimulationStats {
             this.avgQueueLatency = sumQueueLat / n;
             this.avgProcessingLatency = sumProcLat / n;
 
-            this.p50Latency = totalLatencies.get((int) (n * 0.50));
-            this.p90Latency = totalLatencies.get((int) (n * 0.90));
-            this.p95Latency = totalLatencies.get(Math.min(n - 1, (int) (n * 0.95)));
-            this.p99Latency = totalLatencies.get(Math.min(n - 1, (int) (n * 0.99)));
+            this.p50Latency = percentile(totalLatencies, 0.50);
+            this.p90Latency = percentile(totalLatencies, 0.90);
+            this.p95Latency = percentile(totalLatencies, 0.95);
+            this.p99Latency = percentile(totalLatencies, 0.99);
 
-            this.p50QueueLatency = queueLatencies.get((int) (n * 0.50));
-            this.p90QueueLatency = queueLatencies.get((int) (n * 0.90));
-            this.p95QueueLatency = queueLatencies.get(Math.min(n - 1, (int) (n * 0.95)));
-            this.p99QueueLatency = queueLatencies.get(Math.min(n - 1, (int) (n * 0.99)));
+            this.p50QueueLatency = percentile(queueLatencies, 0.50);
+            this.p90QueueLatency = percentile(queueLatencies, 0.90);
+            this.p95QueueLatency = percentile(queueLatencies, 0.95);
+            this.p99QueueLatency = percentile(queueLatencies, 0.99);
         }
 
         // Collect server metrics
@@ -137,6 +140,24 @@ public class SimulationStats {
             }
         }
         this.peakQueueDepth = maxQ;
+    }
+
+    /**
+     * Nearest-rank percentile of an ascending-sorted list: the smallest value such that at least
+     * p * n samples are less than or equal to it (e.g. P99 of 1..100 is 99, not the maximum).
+     */
+    public static double percentile(List<Double> sortedAscending, double p) {
+        int n = sortedAscending.size();
+        if (n == 0) return 0.0;
+        int rank = (int) Math.ceil(p * n);
+        return sortedAscending.get(Math.max(0, Math.min(n - 1, rank - 1)));
+    }
+
+    /**
+     * Fraction of original client requests that eventually succeeded (each retry chain completes at most once).
+     */
+    public double getLogicalSuccessRatePercent() {
+        return totalCompleted * 100.0 / Math.max(1, totalOriginalRequests);
     }
 
     public int getTotalDropped() {
@@ -159,11 +180,13 @@ public class SimulationStats {
         System.out.printf(" SIMULATION PERFORMANCE REPORT: %s%n", algorithmName);
         System.out.println("==========================================================================================");
         System.out.printf("  Total Simulated Time : %10.4f s     Throughput       : %10.2f req/s%n", totalSimTimeSeconds, throughputReqPerSec);
-        System.out.printf("  Total Requests       : %10d       Completed        : %10d (%.1f%%)%n",
+        System.out.printf("  Total Attempts       : %10d       Completed        : %10d (%.1f%%)%n",
                 totalSubmitted, totalCompleted, (totalCompleted * 100.0 / Math.max(1, totalSubmitted)));
         System.out.printf("  RAM Overload Drops   : %10d       Queue Full Drops : %10d%n", totalDroppedRam, totalDroppedQueue);
-        if (totalDroppedTimeout > 0 || totalRetriesAttempted > 0) {
+        if (totalDroppedTimeout > 0 || totalRetriesAttempted > 0 || totalFailed > 0) {
             System.out.printf("  Timeout Drops (504)  : %10d       Client Retries   : %10d%n", totalDroppedTimeout, totalRetriesAttempted);
+            System.out.printf("  App Failures (500)   : %10d       Logical Success  : %9.1f%% (%d of %d original requests)%n",
+                    totalFailed, getLogicalSuccessRatePercent(), totalCompleted, totalOriginalRequests);
         }
         System.out.println("------------------------------------------------------------------------------------------");
         System.out.println(" LATENCY BREAKDOWN (Seconds):");

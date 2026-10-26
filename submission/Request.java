@@ -20,13 +20,15 @@ public class Request {
     public double arrivalTime;     // Virtual time request entered LB
     public double dispatchTime;    // Virtual time request arrived at server
     public double startTime;       // Virtual time CPU core began processing
-    public double completionTime;  // Virtual time request completed
+    public double serverCompletionTime; // Virtual time the server finished processing
+    public double completionTime;  // Virtual time the client received the response (or the request was dropped)
 
     public int assignedServerId = -1;
     public RequestStatus status = RequestStatus.PENDING;
     public int done = 0; // Legacy compatibility: 0 = pending, 1 = done, -1 = failed
     public int retryCount = 0;
     public double timeoutSeconds = Double.MAX_VALUE;
+    public int sessionUserId = -1; // Closed-loop user owning this request (-1 for open workloads)
 
     public Request(String query, Work work, Time simTime, Location clientLocation) {
         this.rid = ID_GENERATOR.incrementAndGet();
@@ -65,7 +67,16 @@ public class Request {
     }
 
     public void markCompleted(double completionTime) {
-        this.completionTime = completionTime;
+        markCompleted(completionTime, completionTime);
+    }
+
+    /**
+     * Marks the request completed: the server finished at serverCompletionTime and the
+     * response reached the client at clientReceiveTime (after the return network leg).
+     */
+    public void markCompleted(double serverCompletionTime, double clientReceiveTime) {
+        this.serverCompletionTime = serverCompletionTime;
+        this.completionTime = clientReceiveTime;
         this.status = RequestStatus.COMPLETED;
         this.done = 1;
         if (this.unit != null) {
@@ -74,6 +85,7 @@ public class Request {
     }
 
     public void markDropped(RequestStatus dropReason, double dropTime) {
+        this.serverCompletionTime = dropTime;
         this.completionTime = dropTime;
         this.status = dropReason;
         this.done = -1;
@@ -101,12 +113,20 @@ public class Request {
         Request retryReq = new Request(this.query + "-retry" + (this.retryCount + 1), workCopy, new Time(retryArrivalTime), this.clientLocation);
         retryReq.retryCount = this.retryCount + 1;
         retryReq.timeoutSeconds = this.timeoutSeconds;
+        retryReq.sessionUserId = this.sessionUserId;
         return retryReq;
+    }
+
+    /** Absolute virtual time at which the client gives up waiting (HTTP 504). */
+    public double getDeadline() {
+        return arrivalTime + timeoutSeconds;
     }
 
     // Telemetry latency metrics
     public double getNetworkLatency() {
-        return Math.max(0.0, dispatchTime - arrivalTime);
+        double requestLeg = Math.max(0.0, dispatchTime - arrivalTime);
+        double responseLeg = status == RequestStatus.COMPLETED ? Math.max(0.0, completionTime - serverCompletionTime) : 0.0;
+        return requestLeg + responseLeg;
     }
 
     public double getQueueLatency() {
@@ -114,7 +134,7 @@ public class Request {
     }
 
     public double getProcessingLatency() {
-        return Math.max(0.0, completionTime - startTime);
+        return Math.max(0.0, serverCompletionTime - startTime);
     }
 
     public double getTotalLatency() {

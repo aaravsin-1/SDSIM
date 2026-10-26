@@ -36,6 +36,21 @@ public class ModelInvariantTests {
         testPercentileQuantileAccuracy();
         testStrictRequestAccountingInvariant();
 
+        // Regression tests for fixed engine, workload, and tooling bugs
+        testOomCascadeDoesNotOverflowStack();
+        testEndToEndClientTimeout();
+        testResponseLegCountsTowardsTimeout();
+        testClosedLoopSessionsAreReplayable();
+        testClosedLoopUserSurvivesDrops();
+        testNearestRankPercentile();
+        testSmtGainOfOneDisablesSlowdown();
+        testTraceDeterministicAcrossMapOrder();
+        testBatchScheduleRamAndStatuses();
+        testCanAcceptIsSideEffectFreeAndOnlineAware();
+        testJsonCountAndExponent();
+        testParallelExSpreadsLoadAndReportsOom();
+        testDatabaseSwapIsolatesTests();
+
         System.out.println("------------------------------------------------------------------------------------------");
         System.out.printf(" INVARIANT TEST SUITE RESULTS: %d Passed, %d Failed%n", testsPassed, testsFailed);
         System.out.println("==========================================================================================");
@@ -262,5 +277,225 @@ public class ModelInvariantTests {
 
         assertTrue("Accounting conservation holds across all terminal states", stats.isAccountingConserved());
         assertEquals("Sum of all outcomes equals total submitted (10)", 10, stats.totalSubmitted, 0.0);
+    }
+
+    // =========================================================================
+    // REGRESSION TESTS
+    // =========================================================================
+
+    private static void testOomCascadeDoesNotOverflowStack() {
+        ArrayList<Server> fleet = new ArrayList<>();
+        fleet.add(new Server("oom", Location.MUMBAI, Specs.standard(100, 1000, 2), 200_000));
+        ArrayList<Request> reqs = new ArrayList<>();
+        reqs.add(new Request("big", new Work(90, 1000), Time.zero(), Location.MUMBAI));
+        reqs.add(new Request("small", new Work(5, 1), Time.zero(), Location.MUMBAI));
+        for (int i = 0; i < 100_000; i++) reqs.add(new Request("m" + i, new Work(20, 1), new Time(0.0001), Location.MUMBAI));
+        try {
+            Simulation sim = new Simulation(new LoadBalancer(fleet), reqs);
+            sim.setPrintReportOnEnd(false);
+            sim.run();
+            assertTrue("100k-request OOM cascade completes without StackOverflowError", sim.getStats().totalDroppedRam > 90_000);
+        } catch (StackOverflowError e) {
+            assertTrue("100k-request OOM cascade completes without StackOverflowError", false);
+        }
+    }
+
+    private static void testEndToEndClientTimeout() {
+        ArrayList<Server> fleet = new ArrayList<>();
+        fleet.add(new Server("t", Location.MUMBAI, new Specs(new RAM(16384), new CPU(1000, 1, 1)), 100));
+        ArrayList<Request> reqs = new ArrayList<>();
+        Request slow = new Request("slow", new Work(1, 10_000), Time.zero(), Location.MUMBAI);   // 10 s job
+        Request victim = new Request("victim", new Work(1, 10), Time.zero(), Location.MUMBAI);   // waits behind it
+        reqs.add(slow);
+        reqs.add(victim);
+        Simulation sim = new Simulation(new LoadBalancer(fleet), reqs,
+                ReliabilityPolicy.builder().withTimeout(1.0).withRetries(1, 0.05).build());
+        sim.setPrintReportOnEnd(false);
+        sim.run();
+        assertTrue("Queued request times out at its deadline", victim.status == RequestStatus.DROPPED_TIMEOUT);
+        assertEquals("Timeout fires 1 s after the client sent it (not when dequeued)", 1.0, victim.completionTime, 1e-9);
+        assertTrue("Long-running request also times out from the client's view", slow.status == RequestStatus.DROPPED_TIMEOUT);
+        Request retry = reqs.stream().filter(r -> r.query.equals("victim-retry1")).findFirst().orElse(null);
+        assertTrue("Retry is sent at deadline + backoff", retry != null && Math.abs(retry.arrivalTime - 1.05) < 1e-9);
+        assertTrue("Server core is still released after orphaned work finishes", fleet.get(0).S.Cpu.getActiveCores() == 0);
+    }
+
+    private static void testResponseLegCountsTowardsTimeout() {
+        ArrayList<Server> fleet = new ArrayList<>();
+        fleet.add(new Server("fra", Location.FRANKFURT, new Specs(new RAM(16384), new CPU(1000, 1, 1)), 100));
+        LoadBalancer lb = new LoadBalancer(fleet);
+        lb.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT); // Mumbai-Frankfurt RTT 115 ms
+        ArrayList<Request> reqs = new ArrayList<>();
+        Request r = new Request("wan", new Work(1, 10), Time.zero(), Location.MUMBAI); // 10 ms compute
+        reqs.add(r);
+        Simulation sim = new Simulation(lb, reqs);
+        sim.setPrintReportOnEnd(false);
+        sim.run();
+        assertEquals("Total latency = full RTT + compute (both network legs)", 0.125, r.getTotalLatency(), 1e-9);
+        assertEquals("Processing latency excludes the response leg", 0.010, r.getProcessingLatency(), 1e-9);
+
+        Server.resetIdCounter();
+        ArrayList<Server> fleet2 = new ArrayList<>();
+        fleet2.add(new Server("fra", Location.FRANKFURT, new Specs(new RAM(16384), new CPU(1000, 1, 1)), 100));
+        LoadBalancer lb2 = new LoadBalancer(fleet2);
+        lb2.setNetworkLatencyModel(LoadBalancer.NetworkLatencyModel.CALIBRATED_RTT);
+        ArrayList<Request> reqs2 = new ArrayList<>();
+        Request late = new Request("late", new Work(1, 10), Time.zero(), Location.MUMBAI);
+        reqs2.add(late);
+        Simulation sim2 = new Simulation(lb2, reqs2, ReliabilityPolicy.builder().withTimeout(0.100).build());
+        sim2.setPrintReportOnEnd(false);
+        sim2.run();
+        assertTrue("Response arriving after the deadline is a timeout", late.status == RequestStatus.DROPPED_TIMEOUT);
+    }
+
+    private static void testClosedLoopSessionsAreReplayable() {
+        List<WorkloadTrace.ClosedUserSession> sessions = WorkloadTrace.createClosedUserPopulation(
+                5, 0.1, false, 4, WorkloadTrace.CANONICAL_MEASURED_MIX, Map.of(Location.MUMBAI, 1.0), 1L);
+        int[] submitted = new int[2];
+        for (int run = 0; run < 2; run++) {
+            ArrayList<Server> fleet = new ArrayList<>();
+            fleet.add(new Server("c", Location.MUMBAI, Specs.standard(16384, 3500, 8), 1000));
+            Simulation sim = new Simulation(new LoadBalancer(fleet), new ArrayList<>());
+            sim.setPrintReportOnEnd(false);
+            sim.setClosedUserSessions(sessions);
+            sim.run();
+            submitted[run] = sim.getStats().totalSubmitted;
+        }
+        assertTrue("Re-running the same closed-loop sessions submits the same 20 requests", submitted[0] == 20 && submitted[1] == 20);
+    }
+
+    private static void testClosedLoopUserSurvivesDrops() {
+        List<WorkloadTrace.ClosedUserSession> sessions = WorkloadTrace.createClosedUserPopulation(
+                10, 0.01, false, 20, WorkloadTrace.CANONICAL_MEASURED_MIX, Map.of(Location.MUMBAI, 1.0), 1L);
+        ArrayList<Server> fleet = new ArrayList<>();
+        fleet.add(new Server("c", Location.MUMBAI, Specs.standard(16384, 3500, 1), 2));
+        Simulation sim = new Simulation(new LoadBalancer(fleet), new ArrayList<>());
+        sim.setPrintReportOnEnd(false);
+        sim.setClosedUserSessions(sessions);
+        sim.run();
+        SimulationStats st = sim.getStats();
+        assertTrue("Closed-loop users keep going after a dropped request (all 200 sent)", st.totalSubmitted == 200);
+        assertTrue("Some requests were actually dropped in this scenario", st.totalDroppedQueue > 0);
+    }
+
+    private static void testNearestRankPercentile() {
+        List<Double> v = new ArrayList<>();
+        for (int i = 1; i <= 100; i++) v.add((double) i);
+        assertEquals("P99 of 1..100 is 99 (not the maximum)", 99.0, SimulationStats.percentile(v, 0.99), 0.0);
+        assertEquals("P50 of 1..100 is 50", 50.0, SimulationStats.percentile(v, 0.50), 0.0);
+        assertEquals("P50 of {1, 2} is 1", 1.0, SimulationStats.percentile(List.of(1.0, 2.0), 0.50), 0.0);
+    }
+
+    private static void testSmtGainOfOneDisablesSlowdown() {
+        CPU noSmt = new CPU(1000, 4, 2, 1.0);
+        for (int i = 0; i < 4; i++) noSmt.acquireCore();
+        assertEquals("CPU(..., gain = 1.0) keeps gain 1.0", 1.0, noSmt.smtAggregateScalingGain, 0.0);
+        assertEquals("Gain 1.0 means no SMT slowdown at full occupancy", 1.0, noSmt.calculateDuration(1000), 1e-12);
+
+        CPU generic = new CPU(1000, 4, 2, CpuArchitectureProfile.GENERIC_UNTHREADED);
+        for (int i = 0; i < 4; i++) generic.acquireCore();
+        assertEquals("GENERIC_UNTHREADED never slows down (no 2x penalty)", 1.0, generic.calculateDuration(1000), 1e-12);
+
+        CPU intel = new CPU(1000, 64, 32, CpuArchitectureProfile.INTEL_ICELAKE_PROJECTED);
+        assertEquals("Effective capacity of 64 vCPU / 32 core Ice Lake = 32 * 1.3", 41.6, intel.getEffectiveCoreCapacity(), 1e-9);
+    }
+
+    private static void testTraceDeterministicAcrossMapOrder() {
+        Map<Location, Double> forward = new LinkedHashMap<>();
+        forward.put(Location.MUMBAI, 0.5);
+        forward.put(Location.FRANKFURT, 0.25);
+        forward.put(Location.US_WEST, 0.25);
+        Map<Location, Double> reverse = new LinkedHashMap<>();
+        reverse.put(Location.US_WEST, 0.25);
+        reverse.put(Location.FRANKFURT, 0.25);
+        reverse.put(Location.MUMBAI, 0.5);
+        List<Request> a = WorkloadTrace.generateOpenTrace(200, 100, WorkloadTrace.CANONICAL_MEASURED_MIX, forward, 5555L);
+        List<Request> b = WorkloadTrace.generateOpenTrace(200, 100, WorkloadTrace.CANONICAL_MEASURED_MIX, reverse, 5555L);
+        boolean same = true;
+        for (int i = 0; i < a.size(); i++) same &= a.get(i).clientLocation == b.get(i).clientLocation;
+        assertTrue("Same seed gives the same trace regardless of map iteration order", same);
+    }
+
+    private static void testBatchScheduleRamAndStatuses() {
+        Server srv = new Server("legacy", Location.MUMBAI, new Specs(new RAM(1000), new CPU(1000, 2, 2)), 100);
+        List<Request> batch = new ArrayList<>();
+        for (int i = 0; i < 5; i++) batch.add(new Request("L" + i, new Work(300, 1000), Time.zero(), Location.MUMBAI));
+        double makespan = srv.schedule(batch);
+        boolean allCompleted = batch.stream().allMatch(r -> r.status == RequestStatus.COMPLETED);
+        assertTrue("Batch schedule completes every request when RAM is held only while running", allCompleted);
+        assertEquals("5 x 1 s jobs on 2 cores have a 3 s makespan", 3.0, makespan, 1e-9);
+        assertEquals("All batch RAM is released", 0.0, srv.S.Ram.getUsedRam(), 1e-9);
+        assertEquals("Last request finishes at the makespan", 3.0, batch.get(4).completionTime, 1e-9);
+    }
+
+    private static void testCanAcceptIsSideEffectFreeAndOnlineAware() {
+        Server s = new Server("q", Location.MUMBAI, new Specs(new RAM(1000), new CPU(1000, 1, 1)), 0);
+        String before = s.status;
+        assertTrue("queueLimit = 0 server still accepts a request onto an idle core", s.canAccept(null));
+        s.S.Cpu.acquireCore();
+        assertTrue("queueLimit = 0 server rejects when its only core is busy", !s.canAccept(null));
+        assertTrue("canAccept does not mutate server status", s.status.equals(before));
+        s.S.Cpu.releaseCore();
+        s.status = "OFFLINE";
+        assertTrue("Offline server rejects traffic", !s.canAccept(null));
+    }
+
+    private static void testJsonCountAndExponent() {
+        JsonConfigParser.ConfigResult cfg = JsonConfigParser.parseString(
+                "{\"servers\":[{\"name\":\"a\",\"cores\":4}],\"requests\":[{\"query\":\"x\",\"count\":50,\"intervalSec\":0.01,\"complexity\":1e3}]}");
+        assertTrue("JSON 'count' expands into 50 requests", cfg.requests.size() == 50);
+        assertEquals("JSON exponent 1e3 parses as 1000", 1000.0, cfg.requests.get(0).unit.complexity, 0.0);
+        assertEquals("JSON 'intervalSec' spaces arrivals", 0.49, cfg.requests.get(49).simTime.time, 1e-9);
+        boolean threw = false;
+        try {
+            JsonConfigParser.resolveAlgorithm("not-a-real-algorithm");
+        } catch (IllegalArgumentException e) {
+            threw = true;
+        }
+        assertTrue("Unknown algorithm names are rejected instead of silently defaulting", threw);
+        assertTrue("P2C resolves from config", JsonConfigParser.resolveAlgorithm("P2C") instanceof PeakEwmaP2CAlgorithm);
+    }
+
+    private static void testParallelExSpreadsLoadAndReportsOom() {
+        java.io.PrintStream out = System.out;
+        System.setOut(new java.io.PrintStream(java.io.OutputStream.nullOutputStream()));
+        try {
+            List<Server> fleet = new ArrayList<>();
+            for (int i = 0; i < 4; i++) fleet.add(new Server("px" + i, Location.MUMBAI, Specs.standard(16384, 3500, 8), 1000));
+            ParallelExLoadBalancer px = new ParallelExLoadBalancer(fleet, new LeastConnectionsAlgorithm(), 8);
+            List<Request> batch = new ArrayList<>();
+            for (int i = 0; i < 40; i++) batch.add(new Request("b" + i, new Work(10, 50), Time.zero(), Location.MUMBAI));
+            px.executeBatch(batch);
+            px.shutdown();
+            long distinctServers = batch.stream().mapToInt(r -> r.assignedServerId).distinct().count();
+            System.setOut(out);
+            assertTrue("ParalleX + Least Connections spreads load over all 4 servers", distinctServers == 4);
+            System.setOut(new java.io.PrintStream(java.io.OutputStream.nullOutputStream()));
+
+            Server tiny = new Server("tiny", Location.MUMBAI, Specs.standard(100, 3500, 8), 1000);
+            ParallelExLoadBalancer px2 = new ParallelExLoadBalancer(List.of(tiny), new RoundRobinAlgorithm(), 8);
+            List<Request> b2 = new ArrayList<>();
+            for (int i = 0; i < 8; i++) b2.add(new Request("o" + i, new Work(60, 500), Time.zero(), Location.MUMBAI));
+            px2.executeBatch(b2);
+            px2.shutdown();
+            long oom = b2.stream().filter(r -> r.status == RequestStatus.DROPPED_RAM_OVERLOAD).count();
+            long ok = b2.stream().filter(r -> r.status == RequestStatus.COMPLETED).count();
+            System.setOut(out);
+            assertTrue("ParalleX marks OOM requests as dropped, not completed", oom > 0 && oom + ok == 8);
+            assertEquals("ParalleX leaves no RAM allocated after the batch", 0.0, tiny.S.Ram.getUsedRam(), 1e-9);
+        } finally {
+            System.setOut(out);
+        }
+    }
+
+    private static void testDatabaseSwapIsolatesTests() {
+        submission.db.DatabaseManager temp = submission.db.DatabaseManager.createTemporary();
+        submission.db.DatabaseManager previous = submission.db.DatabaseManager.swapInstance(temp);
+        try {
+            assertTrue("swapInstance makes getInstance return the isolated database",
+                    submission.db.DatabaseManager.getInstance() == temp && !temp.getDbUrl().endsWith("jplb.db"));
+        } finally {
+            submission.db.DatabaseManager.swapInstance(previous);
+        }
     }
 }

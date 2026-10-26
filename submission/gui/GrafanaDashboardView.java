@@ -585,7 +585,7 @@ public class GrafanaDashboardView extends ScrollPane {
         colThroughput.setCellValueFactory(c -> new SimpleStringProperty(String.format("%,d ok | %,d drop", c.getValue().getTotalCompleted(), c.getValue().getTotalDropped())));
         colThroughput.setPrefWidth(130);
 
-        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colTemp = new TableColumn<>("Temp");
+        TableColumn<LiveTelemetrySnapshot.ServerHealth, String> colTemp = new TableColumn<>("Temp (model)");
         colTemp.setCellValueFactory(c -> new SimpleStringProperty(String.format("%.1f C", c.getValue().getTemperatureC())));
         colTemp.setPrefWidth(75);
 

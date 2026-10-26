@@ -25,8 +25,8 @@ public class ServerDAOImpl implements ServerDAO {
 
     @Override
     public void insert(ServerEntity server) throws SQLException {
-        String sql = "INSERT INTO servers (id, name, region, latitude, longitude, cpu_cores, ram_gb, status) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
+        String sql = "INSERT INTO servers (id, name, region, latitude, longitude, cpu_cores, ram_gb, status, clock_speed_mhz, queue_limit) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
         try (Connection conn = dbManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, server.getId());
@@ -37,13 +37,15 @@ public class ServerDAOImpl implements ServerDAO {
             pstmt.setInt(6, server.getCpuCores());
             pstmt.setDouble(7, server.getRamGb());
             pstmt.setString(8, server.getStatus());
+            pstmt.setDouble(9, server.getClockSpeedMhz());
+            pstmt.setInt(10, server.getQueueLimit());
             pstmt.executeUpdate();
         }
     }
 
     @Override
     public Optional<ServerEntity> findById(String id) throws SQLException {
-        String sql = "SELECT id, name, region, latitude, longitude, cpu_cores, ram_gb, status FROM servers WHERE id = ?;";
+        String sql = "SELECT id, name, region, latitude, longitude, cpu_cores, ram_gb, status, clock_speed_mhz, queue_limit FROM servers WHERE id = ?;";
         try (Connection conn = dbManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, id);
@@ -58,7 +60,7 @@ public class ServerDAOImpl implements ServerDAO {
 
     @Override
     public List<ServerEntity> findAll() throws SQLException {
-        String sql = "SELECT id, name, region, latitude, longitude, cpu_cores, ram_gb, status FROM servers ORDER BY id ASC;";
+        String sql = "SELECT id, name, region, latitude, longitude, cpu_cores, ram_gb, status, clock_speed_mhz, queue_limit FROM servers ORDER BY id ASC;";
         List<ServerEntity> list = new ArrayList<>();
         try (Connection conn = dbManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql);
@@ -72,7 +74,7 @@ public class ServerDAOImpl implements ServerDAO {
 
     @Override
     public List<ServerEntity> findByStatus(String status) throws SQLException {
-        String sql = "SELECT id, name, region, latitude, longitude, cpu_cores, ram_gb, status FROM servers WHERE status = ? ORDER BY id ASC;";
+        String sql = "SELECT id, name, region, latitude, longitude, cpu_cores, ram_gb, status, clock_speed_mhz, queue_limit FROM servers WHERE status = ? ORDER BY id ASC;";
         List<ServerEntity> list = new ArrayList<>();
         try (Connection conn = dbManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -88,7 +90,7 @@ public class ServerDAOImpl implements ServerDAO {
 
     @Override
     public boolean update(ServerEntity server) throws SQLException {
-        String sql = "UPDATE servers SET name = ?, region = ?, latitude = ?, longitude = ?, cpu_cores = ?, ram_gb = ?, status = ? WHERE id = ?;";
+        String sql = "UPDATE servers SET name = ?, region = ?, latitude = ?, longitude = ?, cpu_cores = ?, ram_gb = ?, status = ?, clock_speed_mhz = ?, queue_limit = ? WHERE id = ?;";
         try (Connection conn = dbManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, server.getName());
@@ -98,7 +100,9 @@ public class ServerDAOImpl implements ServerDAO {
             pstmt.setInt(5, server.getCpuCores());
             pstmt.setDouble(6, server.getRamGb());
             pstmt.setString(7, server.getStatus());
-            pstmt.setString(8, server.getId());
+            pstmt.setDouble(8, server.getClockSpeedMhz());
+            pstmt.setInt(9, server.getQueueLimit());
+            pstmt.setString(10, server.getId());
             return pstmt.executeUpdate() > 0;
         }
     }
@@ -146,7 +150,9 @@ public class ServerDAOImpl implements ServerDAO {
                 rs.getDouble("longitude"),
                 rs.getInt("cpu_cores"),
                 rs.getDouble("ram_gb"),
-                rs.getString("status")
+                rs.getString("status"),
+                rs.getDouble("clock_speed_mhz"),
+                rs.getInt("queue_limit")
         );
     }
 }

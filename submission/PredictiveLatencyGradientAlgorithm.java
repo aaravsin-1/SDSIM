@@ -52,7 +52,6 @@ public class PredictiveLatencyGradientAlgorithm implements LoadBalancingAlgorith
 
             // 3. Queue wait time prediction (sojourn delay):
             // Estimated time until an idle core opens up for this request
-            int idleCores = s.S.Cpu.getIdleCores();
             int inFlight = s.inFlightRequests;
             int totalCores = Math.max(1, s.S.Cpu.cores);
 

@@ -26,7 +26,8 @@ public class Event implements Comparable<Event> {
         int timeCmp = Double.compare(this.timestamp, o.timestamp);
         if (timeCmp != 0) return timeCmp;
 
-        // Secondary ordering: completions (1) before dispatches (2) before arrivals (3) to free cores and RAM first
+        // Secondary ordering: completions (1) before timeouts (2) before dispatches (3) before arrivals (4).
+        // Completions run first to free cores and RAM, and so a response landing exactly on the deadline succeeds.
         if (this.type != o.type) {
             int p1 = eventTypePriority(this.type);
             int p2 = eventTypePriority(o.type);
@@ -44,8 +45,9 @@ public class Event implements Comparable<Event> {
         if (type == null) return 99;
         return switch (type) {
             case REQUEST_COMPLETION -> 1;
-            case REQUEST_DISPATCH   -> 2;
-            case REQUEST_ARRIVAL    -> 3;
+            case REQUEST_TIMEOUT    -> 2;
+            case REQUEST_DISPATCH   -> 3;
+            case REQUEST_ARRIVAL    -> 4;
         };
     }
 

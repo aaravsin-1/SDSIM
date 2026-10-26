@@ -21,7 +21,7 @@ public class LeastConnectionsAlgorithm implements LoadBalancingAlgorithm {
         int minLoad = Integer.MAX_VALUE;
 
         for (Server s : servers) {
-            int currentLoad = s.activeCount() + s.backlog() + s.inFlightRequests;
+            int currentLoad = s.currentLoad();
             if (s.canAccept(request) && currentLoad < minLoad) {
                 minLoad = currentLoad;
                 best = s;
@@ -32,7 +32,7 @@ public class LeastConnectionsAlgorithm implements LoadBalancingAlgorithm {
         if (best == null) {
             best = servers.get(0);
             for (Server s : servers) {
-                int load = s.activeCount() + s.backlog() + s.inFlightRequests;
+                int load = s.currentLoad();
                 if (load < minLoad) {
                     minLoad = load;
                     best = s;

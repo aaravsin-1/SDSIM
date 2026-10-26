@@ -39,10 +39,10 @@ javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,
 # 2. Verify Unit 4: JDBC architecture, SQLite CRUD, and transaction commit/rollback
 java -cp "bin:lib/*:lib/javafx/*" submission.examples.DatabaseIntegrationExample
 
-# 3. Run automated test suite (43/43 assertions across simulation, JDBC, and GUI)
+# 3. Run automated test suites (UnitTests also runs ExhaustiveSuiteTests; both use a temporary database)
 java --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics --enable-native-access=ALL-UNNAMED -cp "bin:lib/*:lib/javafx/*" submission.UnitTests
 
-# 4. Compare all 6 standard algorithms side-by-side
+# 4. Compare all 7 standard algorithms side-by-side
 java -cp "bin:lib/*" submission.Main --benchmark 300
 
 # 5. Run the 7-algorithm multi-regime SOTA experiment
@@ -103,8 +103,8 @@ public class MyCustomTest {
 
 Compile and run your script:
 ```bash
-javac -d bin submission/*.java submission/examples/*.java
-java -cp bin submission.examples.MyCustomTest
+javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics -cp "bin:lib/*:lib/javafx/*" submission/*.java submission/db/*.java submission/gui/*.java submission/examples/*.java
+java -cp "bin:lib/*" submission.examples.MyCustomTest
 ```
 
 ---
@@ -165,12 +165,12 @@ Packets drop physically and accurately when system capacity is exceeded:
 1. **Out-of-Memory (OOM) Drop (HTTP 503)**:
    - Occurs when concurrent requests allocated on a server exceed physical RAM (`!srv.S.Ram.allocate(req.unit.ram)`).
    - In live continuous mode, triggered when $(queueDepth + 1) \times requestRamMb > serverRamGb \times 1024$.
-2. **Backlog Queue Overflow Drop (HTTP 503)**:
-   - Occurs when pending requests waiting for an idle core exceed the socket backlog (`backlogQueue.size() >= queueLimit`).
+2. **Backlog Queue Overflow Drop (HTTP 429)**:
+   - Occurs when no core is idle and the socket backlog is full (`backlogQueue.size() >= queueLimit`).
 3. **Gateway Timeout Drop (HTTP 504)**:
-   - Occurs when a request waits in the server backlog longer than `ReliabilityPolicy.timeoutSeconds` (e.g. 3.0s).
+   - Occurs when the response has not reached the client within `ReliabilityPolicy.timeoutSeconds` (e.g. 3.0s) of the request being sent, wherever the request is (in transit, queued, executing, or response in flight).
 4. **Live Continuous Drain & Animated Drop Rendering**:
-   - Live continuous simulation models continuous core execution: $\text{drainRate} = (\text{cores} \times \text{clockSpeedMhz}) / \text{complexity}$.
+   - Live continuous mode is a fluid estimate (not the discrete-event engine) with an SMT-aware drain rate: $\text{drainRate} = (\text{effectiveCores} \times \text{clockSpeedMhz}) / \text{complexity}$, where effectiveCores = physical cores x 1.30 for the default CPU model. Its latency percentiles are request-weighted estimates.
    - Overloaded servers show segmented load bars turning red (> 85%), backlog depth indicators, and red animated drop packets (`#dc3545`).
 
 ### D. Instantaneous Bursts
@@ -262,7 +262,7 @@ Use `ReliabilityPolicy` to model timeouts, socket overflows, and client retry st
 ```java
 // Configure client timeouts and retries
 ReliabilityPolicy policy = ReliabilityPolicy.builder()
-    .withTimeouts(0.500)       // Drop if waiting in queue > 500ms (HTTP 504)
+    .withTimeout(0.500)        // Abandon if no response within 500ms of sending (HTTP 504)
     .withRetries(3, 0.050)      // Retry up to 3 times with 50ms backoff
     .build();
 
@@ -272,7 +272,7 @@ sim.run();
 
 * **`DROPPED_BACKLOG_FULL`:** Server listen buffer is full (HTTP 429 / 502).
 * **`DROPPED_RAM_OVERLOAD`:** Server physical memory is saturated (HTTP 503 / OOM).
-* **`DROPPED_TIMEOUT`:** Client gave up while waiting in server backlog (HTTP 504).
+* **`DROPPED_TIMEOUT`:** Client deadline expired before the response arrived (HTTP 504).
 
 ---
 
@@ -289,7 +289,7 @@ To avoid confirmation bias, always test algorithms across **4 diverse operationa
 
 Run the built-in multi-regime suite to inspect these 4 regimes:
 ```bash
-java -cp bin submission.examples.SotaAlgorithmsExperiment
+java -cp "bin:lib/*" submission.examples.SotaAlgorithmsExperiment
 ```
 
 ---

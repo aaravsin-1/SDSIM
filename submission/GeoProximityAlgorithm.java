@@ -26,7 +26,7 @@ public class GeoProximityAlgorithm implements LoadBalancingAlgorithm {
         for (Server s : servers) {
             if (!s.canAccept(request)) continue;
             double latency = clientLoc.propagationDelaySeconds(s.L);
-            int load = s.activeCount() + s.backlog() + s.inFlightRequests;
+            int load = s.currentLoad();
 
             if (latency < minLatency - 1e-6) {
                 minLatency = latency;
@@ -45,7 +45,7 @@ public class GeoProximityAlgorithm implements LoadBalancingAlgorithm {
             minLoad = Integer.MAX_VALUE;
             for (Server s : servers) {
                 double latency = clientLoc.propagationDelaySeconds(s.L);
-                int load = s.activeCount() + s.backlog() + s.inFlightRequests;
+                int load = s.currentLoad();
                 if (latency < minLatency - 1e-6) {
                     minLatency = latency;
                     minLoad = load;

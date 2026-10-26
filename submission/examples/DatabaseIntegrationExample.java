@@ -24,11 +24,12 @@ public class DatabaseIntegrationExample {
         System.out.println(" JPLB UNIT 4: JDBC AND DATABASE CONNECTIVITY VERIFICATION");
         System.out.println("==========================================================================================");
 
-        DatabaseManager dbManager = DatabaseManager.getInstance();
+        // Uses its own demo database so clearing it never touches the Studio's jplb.db (topology, fleet, run history)
+        DatabaseManager dbManager = new DatabaseManager("jdbc:sqlite:jplb_demo.db");
         ServerDAO serverDao = new ServerDAOImpl(dbManager);
         BenchmarkRunDAO runDao = new BenchmarkRunDAOImpl(dbManager);
 
-        // Reset database state for clean test execution
+        // Reset demo database state for clean execution
         dbManager.clearAllData();
         System.out.println("[INFO] SQLite database initialized and schema verified.");
 

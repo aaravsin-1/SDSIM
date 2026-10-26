@@ -8,10 +8,10 @@ package submission;
  */
 public class ReliabilityPolicy {
     public final boolean enableTimeouts;
-    public final double timeoutSeconds;         // Max queue wait time before client aborts (HTTP 504)
+    public final double timeoutSeconds;         // End-to-end client deadline from send to response receipt (HTTP 504)
     public final boolean enableRetries;
     public final int maxRetries;               // Max retry attempts per request
-    public final double retryBackoffSeconds;   // Delay added before resubmitting a retried request
+    public final double retryBackoffSeconds;   // Delay between a failure and the retried request being sent
     public final double baselineExceptionRate; // Random application failure probability (0.0 to 1.0)
 
     public ReliabilityPolicy(boolean enableTimeouts, double timeoutSeconds,

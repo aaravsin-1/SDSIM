@@ -107,6 +107,7 @@ public class TopologyCanvasView extends BorderPane {
     private AnimationTimer liveTimer;
     private final Map<String, Double> clientAccumulators = new HashMap<>();
     private final Map<String, Double> serverWorkAccumulators = new HashMap<>();
+    private final Map<String, Integer> windowCompletedByServer = new HashMap<>(); // Weights for request-level percentiles
     private int liveTotalDispatched = 0;
     private int liveTotalCompleted = 0;
     private int liveTotalDropped = 0;
@@ -1512,7 +1513,7 @@ public class TopologyCanvasView extends BorderPane {
                     for (TopologyNode srv : nodes) {
                         if (srv.getType() == TopologyNode.NodeType.SERVER && "ACTIVE".equalsIgnoreCase(srv.getStatus())) {
                             // Max requests processed per second = (cores * clockSpeedMhz) / complexity
-                            double drainRate = (srv.getCores() * srv.getClockSpeedMhz()) / Math.max(10.0, avgClientComplexity);
+                            double drainRate = liveDrainRate(srv, avgClientComplexity);
                             double acc = serverWorkAccumulators.getOrDefault(srv.getId(), 0.0) + drainRate * dt;
                             int completed = (int) acc;
                             int drained = 0;
@@ -1522,6 +1523,7 @@ public class TopologyCanvasView extends BorderPane {
                                 srv.setTotalCompleted(srv.getTotalCompleted() + drained);
                                 liveTotalCompleted += drained;
                                 windowCompleted += drained;
+                                windowCompletedByServer.merge(srv.getId(), drained, Integer::sum);
                                 acc -= completed;
                             }
                             serverWorkAccumulators.put(srv.getId(), acc);
@@ -1553,6 +1555,7 @@ public class TopologyCanvasView extends BorderPane {
 
                         List<LiveTelemetrySnapshot.ServerHealth> serverHealthList = new ArrayList<>();
                         List<Double> observedLatencies = new ArrayList<>();
+                        List<Integer> latencyWeights = new ArrayList<>();
                         double totalCpuSum = 0.0;
                         int activeServerCount = 0;
                         int totalServerCount = 0;
@@ -1580,13 +1583,15 @@ public class TopologyCanvasView extends BorderPane {
                                     health = "HEALTHY";
                                 }
 
-                                double drainRate = (n.getCores() * n.getClockSpeedMhz()) / Math.max(10.0, avgClientComplexity);
+                                // Estimated request latency at this server: client RTT + queue wait + compute
+                                double drainRate = liveDrainRate(n, avgClientComplexity);
                                 double waitMs = drainRate > 0 ? (qDepth / drainRate) * 1000.0 : 0.0;
                                 double computeMs = (avgClientComplexity / n.getClockSpeedMhz()) * 1000.0;
-                                double netMs = 8.5;
+                                double netMs = liveAvgClientRttMs(n);
                                 double latMs = netMs + waitMs + computeMs;
                                 if (isActive) {
                                     observedLatencies.add(latMs);
+                                    latencyWeights.add(windowCompletedByServer.getOrDefault(n.getId(), 0));
                                 }
 
                                 double srvTemp = 26.0 + (cpu * 0.40) + (qDepth * 0.04);
@@ -1600,16 +1605,11 @@ public class TopologyCanvasView extends BorderPane {
                             }
                         }
 
-                        double p50 = 12.0, p90 = 24.0, p99 = 48.0;
-                        if (!observedLatencies.isEmpty()) {
-                            Collections.sort(observedLatencies);
-                            int p50Idx = (int) (observedLatencies.size() * 0.50);
-                            int p90Idx = Math.min(observedLatencies.size() - 1, (int) (observedLatencies.size() * 0.90));
-                            int p99Idx = Math.min(observedLatencies.size() - 1, (int) (observedLatencies.size() * 0.99));
-                            p50 = observedLatencies.get(p50Idx);
-                            p90 = observedLatencies.get(p90Idx);
-                            p99 = observedLatencies.get(p99Idx);
-                        }
+                        // Percentiles over requests: each server's estimate is weighted by the requests it completed this window
+                        double p50 = weightedPercentile(observedLatencies, latencyWeights, 0.50);
+                        double p90 = weightedPercentile(observedLatencies, latencyWeights, 0.90);
+                        double p99 = weightedPercentile(observedLatencies, latencyWeights, 0.99);
+                        windowCompletedByServer.clear();
 
                         double avgCpu = totalServerCount > 0 ? totalCpuSum / totalServerCount : 0.0;
                         double chassisTemp = 28.0 + (avgCpu * 0.38) + (liveTotalDropped > 0 ? 3.0 : 0.0);
@@ -1617,7 +1617,7 @@ public class TopologyCanvasView extends BorderPane {
 
                         double dropRate = liveTotalDispatched > 0 ? ((double) liveTotalDropped / liveTotalDispatched) * 100.0 : 0.0;
                         lblLiveMetrics.setText(String.format(
-                                "● LIVE: Ingress: %,.0f r/s | Throughput: %,.0f r/s | Latency: %.1f ms (P99: %.1f ms) | Drops: %,d (%.1f%%) | Fleet: %d active",
+                                "● LIVE (fluid estimate): Ingress: %,.0f r/s | Throughput: %,.0f r/s | Latency: %.1f ms (P99: %.1f ms) | Drops: %,d (%.1f%%) | Fleet: %d active",
                                 liveIngressRps, liveThroughputRps, p50, p99, liveTotalDropped, dropRate, activeServerCount
                         ));
 
@@ -1673,6 +1673,48 @@ public class TopologyCanvasView extends BorderPane {
         return sum;
     }
 
+    /**
+     * Requests per second a server can drain, using the same SMT-aware CPU model as the DES engine
+     * (Specs.standard: physical cores = vCPUs / 2, gamma = 1.30).
+     */
+    private static double liveDrainRate(TopologyNode n, double avgComplexity) {
+        if (n.getCores() <= 0 || n.getClockSpeedMhz() <= 0) return 0.0;
+        double effectiveCores = new CPU(n.getClockSpeedMhz(), n.getCores()).getEffectiveCoreCapacity();
+        return (effectiveCores * n.getClockSpeedMhz()) / Math.max(10.0, avgComplexity);
+    }
+
+    /** Mean calibrated round-trip time (ms) from the active clients to this server. */
+    private double liveAvgClientRttMs(TopologyNode server) {
+        double sum = 0.0;
+        int count = 0;
+        for (TopologyNode c : nodes) {
+            if (c.getType() == TopologyNode.NodeType.CLIENT && "ACTIVE".equalsIgnoreCase(c.getStatus())) {
+                sum += c.getLocation().calibratedRttSeconds(server.getLocation()) * 1000.0;
+                count++;
+            }
+        }
+        return count > 0 ? sum / count : 0.0;
+    }
+
+    /** Nearest-rank percentile with integer weights; falls back to equal weights when none are positive. */
+    private static double weightedPercentile(List<Double> values, List<Integer> weights, double p) {
+        if (values.isEmpty()) return 0.0;
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < values.size(); i++) order.add(i);
+        order.sort(Comparator.comparingDouble(values::get));
+        long total = 0;
+        for (int w : weights) total += Math.max(0, w);
+        boolean unweighted = total == 0;
+        if (unweighted) total = values.size();
+        double target = Math.ceil(p * total);
+        long cum = 0;
+        for (int idx : order) {
+            cum += unweighted ? 1 : Math.max(0, weights.get(idx));
+            if (cum >= target) return values.get(idx);
+        }
+        return values.get(order.get(order.size() - 1));
+    }
+
     public double getLiveAvgComplexity() {
         double sumComp = 0.0;
         double sumRates = 0.0;
@@ -1714,6 +1756,7 @@ public class TopologyCanvasView extends BorderPane {
             lastSnapshotNano = System.nanoTime();
             windowDispatched = 0;
             windowCompleted = 0;
+            windowCompletedByServer.clear();
             windowDropped = 0;
             log("[LIVE ENGINE] Live traffic stream started. Aggregate egress capacity: " + String.format("%.0f", getActiveClientsAggregateRate()) + " req/s.");
         } else {
@@ -1735,6 +1778,7 @@ public class TopologyCanvasView extends BorderPane {
         lastSnapshotNano = 0;
         windowDispatched = 0;
         windowCompleted = 0;
+        windowCompletedByServer.clear();
         windowDropped = 0;
         for (TopologyNode n : nodes) {
             n.setCurrentLoadPercent(0.0);
@@ -2046,6 +2090,11 @@ public class TopologyCanvasView extends BorderPane {
 
         final double aggregateArrivalRate = effectiveRate;
         final List<TopologyNode> clientFleet = new ArrayList<>(activeClients);
+        // Each client's share of traffic is proportional to its configured rate (uniform if none are set),
+        // independent of any load-profile override of the aggregate rate.
+        double configuredRateSum = 0.0;
+        for (TopologyNode c : activeClients) configuredRateSum += Math.max(0.0, c.getClientRateRps());
+        final double clientRateSum = configuredRateSum;
         final Map<String, int[]> clientTelemetry = new HashMap<>();
 
         isBatchSimulating = true;
@@ -2066,14 +2115,18 @@ public class TopologyCanvasView extends BorderPane {
                     clock += (1.0 / aggregateArrivalRate);
 
                     // Proportional selection of source client based on rate
-                    double r = rng.nextDouble() * aggregateArrivalRate;
-                    TopologyNode sourceClient = clientFleet.get(0);
-                    double accum = 0.0;
-                    for (TopologyNode cn : clientFleet) {
-                        accum += cn.getClientRateRps();
-                        if (r <= accum) {
-                            sourceClient = cn;
-                            break;
+                    TopologyNode sourceClient = clientFleet.get(clientFleet.size() - 1);
+                    if (clientRateSum <= 0.0) {
+                        sourceClient = clientFleet.get(rng.nextInt(clientFleet.size()));
+                    } else {
+                        double r = rng.nextDouble() * clientRateSum;
+                        double accum = 0.0;
+                        for (TopologyNode cn : clientFleet) {
+                            accum += Math.max(0.0, cn.getClientRateRps());
+                            if (r < accum) {
+                                sourceClient = cn;
+                                break;
+                            }
                         }
                     }
 
@@ -2098,8 +2151,12 @@ public class TopologyCanvasView extends BorderPane {
                 SimulationStats stats = sim.getStats();
 
                 for (Request req : requests) {
-                    int lastDash = req.query.lastIndexOf('-');
-                    String cName = lastDash > 0 ? req.query.substring(0, lastDash) : "";
+                    // Retries are named "<client>-<n>-retry1"; strip the retry suffix before extracting the client
+                    String q = req.query;
+                    int retryIdx = q.indexOf("-retry");
+                    if (retryIdx > 0) q = q.substring(0, retryIdx);
+                    int lastDash = q.lastIndexOf('-');
+                    String cName = lastDash > 0 ? q.substring(0, lastDash) : "";
                     int[] counts = clientTelemetry.computeIfAbsent(cName, k -> new int[2]);
                     if (req.status == RequestStatus.COMPLETED) {
                         counts[0]++;
