@@ -132,6 +132,12 @@ The root-level `Main.java`, `MainCopy.java`, and `Unit.java` are the original si
 
 ---
 
+## Simulation Accuracy
+
+How close the simulator is to real measurements (multi-core validation, concurrent-user capacity, SMT scaling, network and pricing constants), what is and isn't validated, and how to reproduce it: see **[`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md)**.
+
+---
+
 ## Testing & Custom Experimentation Guide
 
 For a dedicated handbook on how to build custom server topologies, write synthetic workloads, implement your own load balancing algorithms, and run multi-regime empirical benchmarks, see **[`TESTING_README.md`](file:///home/varaa/Documents/a_Coding/JPLB/submission/TESTING_README.md)**.

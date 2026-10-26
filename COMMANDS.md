@@ -213,6 +213,12 @@ Executes the rigorous 3-stage validation framework:
 java -cp "bin:lib/*:lib/javafx/*" submission.examples.ModelValidationExperiment
 ```
 
+### Example 12: Concurrent-User Capacity (Real Hardware vs. Simulation)
+Runs N closed-loop users (think time Z) against the real CPU kernels on a local worker pool, then the same users in the simulator (raw and calibrated to the measured service time). Reports throughput/latency errors, a Little's-law check, and the maximum users meeting a P95 SLA. Optional args: `[workers] [thinkMs] [slaP95Ms]` (defaults: physical cores, 100, 40):
+```bash
+java -cp "bin:lib/*:lib/javafx/*" submission.examples.ConcurrentUserCapacityExperiment
+```
+
 ---
 
 ## 8. Database (SQLite) Management
