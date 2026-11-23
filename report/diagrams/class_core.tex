@@ -1,0 +1,165 @@
+% Class diagram: simulation core and the Strategy pattern for routing
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  cls/.style 2 args={draw=black!80, rectangle split, rectangle split parts=3, fill=white,
+              rectangle split part fill={#1!18,white,white},
+              text width=#2, align=left, inner sep=2.5pt, line width=0.6pt, anchor=north},
+  enm/.style={draw=black!80, fill=gray!10, align=center, inner sep=3pt, anchor=north, line width=0.6pt},
+  real/.style={-{Triangle[open, length=2.6mm, width=2.6mm]}, dashed, line width=0.6pt},
+  ass/.style={-{Stealth[length=2mm]}, line width=0.6pt},
+  comp/.style={{Diamond[length=2.8mm, width=2mm]}-{Stealth[length=2mm]}, line width=0.6pt},
+  mult/.style={font=\sffamily\scriptsize, inner sep=1.5pt},
+  impl/.style={draw=black!75, fill=green!6, minimum width=3.7cm, minimum height=0.46cm, line width=0.5pt},
+]
+% ----- column 1 -----
+\node[cls={orange}{3.5cm}] (rel) at (0,0) {
+  \centering\textbf{ReliabilityPolicy}
+  \nodepart{second}
+  + timeoutSeconds : double\\
+  + maxRetries : int\\
+  + retryBackoffSeconds : double
+  \nodepart{third}
+  + standard(), strict()\\
+  + builder() : Builder
+};
+\node[cls={orange}{3.5cm}] (stats) at (0,-2.45) {
+  \centering\textbf{SimulationStats}
+  \nodepart{second}
+  throughput, p50, p90, p95, p99
+  \nodepart{third}
+  + printReport()
+};
+\node[cls={orange}{3.9cm}] (ev) at (0,-4.7) {
+  \centering\textbf{Event}\\\textit{implements Comparable\textless Event\textgreater}
+  \nodepart{second}
+  + timestamp : double\\
+  + type : EventType\\
+  + request : Request\\
+  + server : Server
+  \nodepart{third}
+  + compareTo(Event) : int
+};
+\node[enm, text width=3.8cm] (et) at (0,-7.75) {
+  \textit{\guillemotleft enumeration\guillemotright}\\\textbf{EventType}\\[-2pt]\rule{3.7cm}{0.4pt}\\
+  REQUEST\_ARRIVAL\\REQUEST\_DISPATCH\\REQUEST\_COMPLETION\\REQUEST\_TIMEOUT};
+
+% ----- column 2 -----
+\node[cls={orange}{4.6cm}] (sim) at (5.5,0) {
+  \centering\textbf{Simulation}
+  \nodepart{second}
+  - eventQueue : PriorityQueue\textless Event\textgreater\\
+  - loadBalancer : LoadBalancer\\
+  - ServerList : ArrayList\textless Server\textgreater\\
+  - RequestList : ArrayList\textless Request\textgreater\\
+  - reliabilityPolicy : ReliabilityPolicy
+  \nodepart{third}
+  + run() : int\\
+  - handleArrival(Request)\\
+  - handleDispatch(Request, Server)\\
+  - handleCompletion(Request, Server)\\
+  - handleTimeout(Request)\\
+  + getStats() : SimulationStats
+};
+\node[cls={blue}{4.6cm}] (req) at (5.5,-4.45) {
+  \centering\textbf{Request}
+  \nodepart{second}
+  + rid : int \quad + unit : Work\\
+  + clientLocation : Location\\
+  + arrivalTime, dispatchTime, startTime\\
+  + status : RequestStatus\\
+  + retryCount : int
+  \nodepart{third}
+  + markDispatched(int, double)\\
+  + markCompleted(double, double)\\
+  + markDropped(RequestStatus, double)\\
+  + getTotalLatency() : double
+};
+\node[enm, text width=4.5cm] (rs) at (5.5,-8.25) {
+  \textit{\guillemotleft enumeration\guillemotright}\\\textbf{RequestStatus}\\[-2pt]\rule{4.4cm}{0.4pt}\\
+  PENDING, DISPATCHED, QUEUED,\\PROCESSING, COMPLETED, FAILED,\\DROPPED\_RAM\_OVERLOAD,\\DROPPED\_BACKLOG\_FULL,\\DROPPED\_TIMEOUT};
+
+% ----- column 3 -----
+\node[cls={orange}{4.4cm}] (lb) at (11.3,0) {
+  \centering\textbf{LoadBalancer}
+  \nodepart{second}
+  - servers : List\textless Server\textgreater\\
+  - algorithm : LoadBalancingAlgorithm\\
+  - routingDistribution : Map\textless Integer,Integer\textgreater
+  \nodepart{third}
+  + route(Request, double) : Server\\
+  + oneWayLatencySeconds(Location, Server)\\
+  + setAlgorithm(LoadBalancingAlgorithm)
+};
+\node[cls={blue}{4.4cm}] (srv) at (11.3,-3.55) {
+  \centering\textbf{Server}
+  \nodepart{second}
+  + sid : int \quad + name : String\\
+  + L : Location \quad + S : Specs\\
+  + queueLimit : int\\
+  + backlogQueue : Queue\textless Request\textgreater\\
+  + inFlightRequests : int
+  \nodepart{third}
+  + canAccept(Request) : boolean\\
+  + currentLoad() : int\\
+  + finishWork(Work) \quad + reset()
+};
+\node[cls={blue}{3.6cm}] (specs) at (11.3,-7.15) {
+  \centering\textbf{Specs}
+  \nodepart{second}
+  + Cpu : CPU \quad + Ram : RAM
+  \nodepart{third}
+  + standard(ram, mhz, cores)
+};
+\node[cls={blue}{3.9cm}] (cpu) at (10.0,-9.05) {
+  \centering\textbf{CPU}
+  \nodepart{second}
+  + clockspeed : double\\
+  + cores, physicalCores : int\\
+  - activeCores : int
+  \nodepart{third}
+  + calculateDuration(double) : double\\
+  + acquireCore() \quad + releaseCore()
+};
+\node[cls={blue}{3.2cm}] (ram) at (14.3,-9.05) {
+  \centering\textbf{RAM}
+  \nodepart{second}
+  + ram : double\\
+  - usedRam : double
+  \nodepart{third}
+  + allocate(double) : boolean\\
+  + free(double)
+};
+
+% ----- column 4 -----
+\node[cls={green}{5.0cm}] (alg) at (17.0,0) {
+  \centering\textit{\guillemotleft interface\guillemotright}\\\textbf{LoadBalancingAlgorithm}
+  \nodepart{second}
+  \nodepart{third}
+  + getName() : String\\
+  + selectServer(Request, List\textless Server\textgreater,\\\hspace*{1.5em}double) : Server\\
+  + reset() \hfill \textit{default}\\
+  + onRequestCompleted(\ldots) \hfill \textit{default}\\
+  + onRequestDropped(\ldots) \hfill \textit{default}
+};
+\foreach \n [count=\i] in {RoundRobinAlgorithm, WeightedRoundRobinAlgorithm, LeastConnectionsAlgorithm, RandomAlgorithm, GeoProximityAlgorithm, ResourceAwareAlgorithm, PeakEwmaP2CAlgorithm, RegionalTieredPeakEwmaP2C\ldots, HpxAdaptiveStealingAlgorithm, PredictiveLatencyGradient\ldots}
+  \node[impl] (i\i) at (17.3,-3.6-0.5*\i) {\n};
+\draw[dashed, rounded corners=3pt, draw=green!50!black, line width=0.6pt] (15.25,-3.75) rectangle (19.35,-8.85);
+\node[font=\sffamily\scriptsize\itshape, text=green!35!black, anchor=south] at (17.3,-3.75) {10 concrete strategies};
+\draw[real] (17.3,-3.4) -- (17.3,-3.4 |- alg.south);
+
+% ----- relationships -----
+\draw[comp] ($(sim.north east)+(0,-0.9)$) -- node[mult, above, pos=0.8]{1} ($(lb.north west)+(0,-0.9)$);
+\draw[ass]  ($(lb.north east)+(0,-0.9)$) -- node[mult, above]{uses} node[mult, below, pos=0.8]{1} ($(alg.north west)+(0,-0.9)$);
+\draw[ass]  (lb.south) -- node[mult, right, pos=0.6]{1..*} (srv.north);
+\draw[comp] (srv.south) -- node[mult, right, pos=0.6]{1} (specs.north);
+\draw[comp] (specs.south) -- ++(0,-0.3) -| (cpu.north);
+\draw[comp] (specs.south) -- ++(0,-0.3) -| (ram.north);
+\draw[comp] (sim.south) -- node[mult, right, pos=0.7]{0..*} (req.north);
+\draw[comp] ($(sim.south west)+(0.25,0)$) -- ++(0,-0.3) -| node[mult, right, pos=0.8]{0..*} (ev.north);
+\draw[ass]  (ev.east |- 0,-5.6) -- node[mult, above]{refers to} (req.west |- 0,-5.6);
+\draw[ass]  (ev.south) -- (et.north);
+\draw[ass]  (req.south) -- (rs.north);
+\draw[ass]  (rel.east |- 0,-0.95) -- node[mult, above]{used by} (sim.west |- 0,-0.95);
+\draw[ass]  (sim.west |- stats.east) -- node[mult, above]{produces} (stats.east);
+\draw[ass, dashed] (srv.west |- 0,-5.2) -- node[mult, above]{processes} (req.east |- 0,-5.2);
+\end{tikzpicture}

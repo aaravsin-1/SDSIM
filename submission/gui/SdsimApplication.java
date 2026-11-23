@@ -11,7 +11,7 @@ import javafx.stage.Stage;
 import submission.db.DatabaseManager;
 
 /**
- * Main JavaFX Application for JPLB (Java Parallel Load Balancer).
+ * Main JavaFX Application for SDSim (Server Dynamics Simulator).
  * Scientific Hardware Load Balancer Appliance Studio.
  * Fulfills Unit 5 JavaFX Requirements:
  * - Application lifecycle: init(), start(), stop()
@@ -21,7 +21,7 @@ import submission.db.DatabaseManager;
  * - Event handlers & listeners
  * - Input validation & Alert dialogs
  */
-public class JplbApplication extends Application {
+public class SdsimApplication extends Application {
 
     private TopologyCanvasView topologyView;
     private FleetManagerView fleetView;
@@ -39,7 +39,7 @@ public class JplbApplication extends Application {
 
     @Override
     public void start(Stage primaryStage) {
-        primaryStage.setTitle("JPLB - Java Parallel Load Balancer | Scientific Simulation & Benchmark Studio");
+        primaryStage.setTitle("SDSim - Server Dynamics Simulator | Scientific Simulation & Benchmark Studio");
 
         BorderPane root = new BorderPane();
         root.setStyle("-fx-background-color: #e9edf2;");
@@ -132,7 +132,7 @@ public class JplbApplication extends Application {
         primaryStage.setScene(scene);
         primaryStage.show();
 
-        logToTerminal("[SYSTEM] JPLB (Java Parallel Load Balancer) initialized.");
+        logToTerminal("[SYSTEM] SDSim (Server Dynamics Simulator) initialized.");
         logToTerminal("[DB] SQLite connected: " + DatabaseManager.getInstance().getDbUrl());
         logToTerminal("[ENGINE] Discrete-event simulation kernel online.");
     }
@@ -173,11 +173,11 @@ public class JplbApplication extends Application {
         menuFile.getItems().addAll(itemSyncDb, itemClearDb, new SeparatorMenuItem(), itemExit);
 
         Menu menuHelp = new Menu("Help");
-        MenuItem itemAbout = new MenuItem("About JPLB");
+        MenuItem itemAbout = new MenuItem("About SDSim");
         itemAbout.setOnAction(e -> {
             Alert alert = new Alert(Alert.AlertType.INFORMATION);
-            alert.setTitle("About JPLB");
-            alert.setHeaderText("JPLB (Java Parallel Load Balancer) - Scientific Edition");
+            alert.setTitle("About SDSim");
+            alert.setHeaderText("SDSim (Server Dynamics Simulator) - Scientific Edition");
             alert.setContentText("A scientific discrete-event load balancer simulator with SOTA algorithms (P2C-EWMA, HPX, PLGO), GNS3-style topology modeling, and SQLite JDBC persistence.");
             alert.showAndWait();
         });
@@ -192,11 +192,11 @@ public class JplbApplication extends Application {
         masthead.setAlignment(Pos.CENTER_LEFT);
         masthead.getStyleClass().add("appliance-masthead");
 
-        // JPLB Platform Identification
-        Label lblLogo = new Label("JPLB");
+        // SDSim Platform Identification
+        Label lblLogo = new Label("SDSim");
         lblLogo.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #005a9c;");
 
-        Label lblSub = new Label("JAVA PARALLEL LOAD BALANCER");
+        Label lblSub = new Label("SERVER DYNAMICS SIMULATOR");
         lblSub.setStyle("-fx-font-family: Arial, sans-serif; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #495057; -fx-padding: 8 0 0 0;");
 
         Label lblModel = new Label("SCIENTIFIC SIMULATION & BENCHMARK STUDIO");

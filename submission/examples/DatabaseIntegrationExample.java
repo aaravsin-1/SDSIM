@@ -21,11 +21,11 @@ public class DatabaseIntegrationExample {
 
     public static void main(String[] args) {
         System.out.println("==========================================================================================");
-        System.out.println(" JPLB UNIT 4: JDBC AND DATABASE CONNECTIVITY VERIFICATION");
+        System.out.println(" SDSim UNIT 4: JDBC AND DATABASE CONNECTIVITY VERIFICATION");
         System.out.println("==========================================================================================");
 
-        // Uses its own demo database so clearing it never touches the Studio's jplb.db (topology, fleet, run history)
-        DatabaseManager dbManager = new DatabaseManager("jdbc:sqlite:jplb_demo.db");
+        // Uses its own demo database so clearing it never touches the Studio's sdsim.db (topology, fleet, run history)
+        DatabaseManager dbManager = new DatabaseManager("jdbc:sqlite:sdsim_demo.db");
         ServerDAO serverDao = new ServerDAOImpl(dbManager);
         BenchmarkRunDAO runDao = new BenchmarkRunDAOImpl(dbManager);
 

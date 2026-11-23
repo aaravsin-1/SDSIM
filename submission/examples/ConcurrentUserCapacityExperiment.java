@@ -224,8 +224,8 @@ public class ConcurrentUserCapacityExperiment {
                     err(c.throughput, r.throughput), err(c.meanMs, r.meanMs), err(c.p95Ms, r.p95Ms), within(c, r));
         }
         System.out.println("  ------------------------------------------------------------------------------------------------------------------");
-        System.out.println("  Tolerance tag: 'ok' when |X err| <= 10% and |R err| <= 30% (Lazowska et al. guidance for queueing models),");
-        System.out.println("  '20%' when both are within +/-20%, otherwise 'MISS'.\n");
+        System.out.println("  Tolerance tag: PASS when |X err| <= 10%, |R err| <= 20% and |P95 err| <= 30% (see SIMULATION_ACCURACY.md).");
+        System.out.println("  The calibrated columns are in-sample fit: the demand factor was fitted on the highest population of this sweep.\n");
     }
 
     private static void printLittlesLaw(List<Point> real, List<Point> raw, double thinkSec) {
@@ -248,7 +248,7 @@ public class ConcurrentUserCapacityExperiment {
         System.out.println("  ------------------------------------------------------------------------------");
         System.out.printf("  Real (this machine)   : %s%n", maxUsers(real, slaP95Ms));
         System.out.printf("  Simulated (raw)       : %s%n", maxUsers(raw, slaP95Ms));
-        System.out.printf("  Simulated (calibrated): %s%n", maxUsers(cal, slaP95Ms));
+        System.out.printf("  Simulated (calibrated): %s [in-sample]%n", maxUsers(cal, slaP95Ms));
         // Asymptotic bound: saturation population N* = (D + Z) / D_max, with D_max = D / workers
         double nStarModel = (modelServiceMs / 1000.0 + thinkSec) * workers / (modelServiceMs / 1000.0);
         double nStarMeasured = (measuredServiceMs / 1000.0 + thinkSec) * workers / (measuredServiceMs / 1000.0);
@@ -274,12 +274,12 @@ public class ConcurrentUserCapacityExperiment {
         return pts.stream().mapToDouble(Point::throughput).max().orElse(0.0);
     }
 
+    /** Tolerances declared in SIMULATION_ACCURACY.md: throughput 10%, mean response 20%, P95 30%. */
     private static String within(Point sim, Point real) {
-        double x = Math.abs(err(sim.throughput, real.throughput));
-        double r = Math.abs(err(sim.meanMs, real.meanMs));
-        if (x <= 10.0 && r <= 30.0) return "ok";
-        if (x <= 20.0 && r <= 20.0) return "20%";
-        return "MISS";
+        boolean x = Math.abs(err(sim.throughput, real.throughput)) <= 10.0;
+        boolean r = Math.abs(err(sim.meanMs, real.meanMs)) <= 20.0;
+        boolean t = Math.abs(err(sim.p95Ms, real.p95Ms)) <= 30.0;
+        return (x && r && t) ? "PASS" : "FAIL";
     }
 
     private static double err(double sim, double real) {

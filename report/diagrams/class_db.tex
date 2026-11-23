@@ -1,0 +1,99 @@
+% Class diagram: persistence layer (DAO pattern over JDBC)
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  cls/.style 2 args={draw=black!80, rectangle split, rectangle split parts=3, fill=white,
+              rectangle split part fill={#1!18,white,white},
+              text width=#2, align=left, inner sep=2.5pt, line width=0.6pt, anchor=north},
+  real/.style={-{Triangle[open, length=2.6mm, width=2.6mm]}, dashed, line width=0.6pt},
+  ass/.style={-{Stealth[length=2mm]}, line width=0.6pt},
+  dep/.style={-{Stealth[length=2mm]}, dashed, line width=0.6pt},
+  mult/.style={font=\sffamily\scriptsize, inner sep=1.5pt},
+]
+% interfaces
+\node[cls={green}{4.3cm}] (sdao) at (0,0) {
+  \centering\textit{\guillemotleft interface\guillemotright}\\\textbf{ServerDAO}
+  \nodepart{second}
+  \nodepart{third}
+  + insert(ServerEntity)\\
+  + findById(String) : Optional\textless ServerEntity\textgreater\\
+  + findAll() : List\textless ServerEntity\textgreater\\
+  + update(ServerEntity) : boolean\\
+  + updateStatus(String, String) : boolean\\
+  + delete(String) : boolean\\
+  + count() : int
+};
+\node[cls={green}{4.6cm}] (bdao) at (5.4,0) {
+  \centering\textit{\guillemotleft interface\guillemotright}\\\textbf{BenchmarkRunDAO}
+  \nodepart{second}
+  \nodepart{third}
+  + saveRunWithLogsTransaction(\\\hspace*{1em}BenchmarkRunEntity, List\textless RequestLogEntity\textgreater)\\
+  + insert(BenchmarkRunEntity)\\
+  + findAll() : List\textless BenchmarkRunEntity\textgreater\\
+  + findByAlgorithm(String)\\
+  + findLogsByRunId(String)\\
+  + delete(String) : boolean
+};
+\node[cls={green}{4.3cm}] (tdao) at (10.9,0) {
+  \centering\textit{\guillemotleft interface\guillemotright}\\\textbf{TopologyDAO}
+  \nodepart{second}
+  \nodepart{third}
+  + saveTopologyTransaction(nodes, links)\\
+  + loadNodes() : List\textless TopologyNode\textgreater\\
+  + loadLinks() : List\textless TopologyLinkEntity\textgreater\\
+  + saveConfig(String, String)\\
+  + getConfig(String) : String
+};
+
+% implementations
+\node[cls={blue}{4.3cm}] (simpl) at (0,-4.0) {
+  \centering\textbf{ServerDAOImpl}
+  \nodepart{second}
+  - dbManager : DatabaseManager
+  \nodepart{third}
+  PreparedStatement CRUD
+};
+\node[cls={blue}{4.6cm}] (bimpl) at (5.4,-4.0) {
+  \centering\textbf{BenchmarkRunDAOImpl}
+  \nodepart{second}
+  - dbManager : DatabaseManager
+  \nodepart{third}
+  setAutoCommit(false), addBatch(),\\commit() / rollback()
+};
+\node[cls={blue}{4.3cm}] (timpl) at (10.9,-4.0) {
+  \centering\textbf{TopologyDAOImpl}
+  \nodepart{second}
+  - dbManager : DatabaseManager
+  \nodepart{third}
+  transactional save; syncs servers
+};
+
+% manager
+\node[cls={orange}{5.2cm}] (dbm) at (5.4,-6.6) {
+  \centering\textbf{DatabaseManager} \textit{(singleton)}
+  \nodepart{second}
+  - instance : DatabaseManager \hfill \textit{static}\\
+  - dbUrl : String = "jdbc:sqlite:sdsim.db"
+  \nodepart{third}
+  + getInstance() : DatabaseManager \hfill \textit{static}\\
+  + getConnection() : Connection\\
+  + initializeSchema()\\
+  + createTemporary() \hfill \textit{static}\\
+  + clearAllData()
+};
+\node[draw=black!80, shape=cylinder, shape border rotate=90, aspect=0.2, minimum width=2.2cm, minimum height=1.3cm, fill=violet!10, align=center] (sqlite) at (11.0,-7.9) {SQLite\\\texttt{sdsim.db}};
+\node[draw=black!60, fill=gray!8, align=center, inner sep=3pt] (jdbc) at (11.0,-6.2) {\texttt{java.sql}\\DriverManager $\cdot$ Connection\\PreparedStatement $\cdot$ ResultSet};
+
+% entities
+\node[draw=black!80, fill=yellow!10, align=left, inner sep=3pt, anchor=north, text width=3.4cm] (ents) at (0.2,-8.4) {
+  \textbf{Entity classes} (POJOs)\\carry one table row each:\\[2pt]
+  ServerEntity\\BenchmarkRunEntity\\RequestLogEntity\\TopologyLinkEntity};
+
+\draw[real] (simpl.north) -- (sdao.south);
+\draw[real] (bimpl.north) -- (bdao.south);
+\draw[real] (timpl.north) -- (tdao.south);
+\draw[ass] (simpl.south) |- ($(dbm.west)+(0,0.9)$);
+\draw[ass] (bimpl.south) -- (bimpl.south |- dbm.north);
+\draw[ass] (timpl.south) |- ($(dbm.east)+(0,0.9)$);
+\draw[dep] (dbm.east |- jdbc.west) -- node[mult, above]{uses} (jdbc.west);
+\draw[ass] (jdbc.south) -- node[mult, right]{JDBC driver} (sqlite.north);
+\end{tikzpicture}

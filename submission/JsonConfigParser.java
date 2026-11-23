@@ -5,8 +5,12 @@ import java.nio.file.*;
 import java.util.*;
 
 /**
- * Zero-dependency JSON parser designed specifically for JPLB configuration files.
+ * Zero-dependency JSON parser designed specifically for SDSim configuration files.
  * Supports standard JSON as well as developer-friendly comments (// and /* * /).
+ *
+ * <p>Malformed input is rejected with an {@link IllegalArgumentException} that names the line and
+ * column of the problem. Defaults are used only for keys that are absent; a key that is present
+ * but broken (bad syntax, empty array, unknown location, non-numeric value) is an error.
  */
 public class JsonConfigParser {
 
@@ -25,9 +29,13 @@ public class JsonConfigParser {
         return parseString(content);
     }
 
+    /**
+     * @throws IllegalArgumentException if the text is not valid JSON or a present field is invalid
+     */
     public static ConfigResult parseString(String jsonContent) {
         ConfigResult result = new ConfigResult();
         String cleaned = stripComments(jsonContent);
+        new SyntaxValidator(cleaned).validate();
 
         // Simple robust token-based extraction
         String simName = extractStringField(cleaned, "simulationName");
@@ -49,6 +57,10 @@ public class JsonConfigParser {
                     if (s != null) result.servers.add(s);
                 }
             }
+            if (result.servers.isEmpty()) {
+                throw new IllegalArgumentException("Config error: \"servers\" is present but contains no server objects."
+                        + " Remove the key to use the default cluster.");
+            }
         }
 
         // Parse requests block
@@ -63,14 +75,18 @@ public class JsonConfigParser {
                     result.requests.addAll(parseRequests(rObj));
                 }
             }
+            if (result.requests.isEmpty()) {
+                throw new IllegalArgumentException("Config error: \"requests\" is present but produces no requests."
+                        + " Remove the key to use the default workload.");
+            }
         }
 
-        // If no servers defined in config, provide default cluster
+        // If the "servers" key is absent, provide the default cluster
         if (result.servers.isEmpty()) {
             result.servers.addAll(ServerHelper.createStandardCluster());
         }
 
-        // If no requests defined, provide default workload
+        // If the "requests" key is absent, provide the default workload
         if (result.requests.isEmpty()) {
             result.requests.addAll(RequestHelper.createMultiRegionBenchmarkWorkload(50));
         }
@@ -86,12 +102,7 @@ public class JsonConfigParser {
         Double cores = extractDoubleField(obj, "cores");
         Double queueLimit = extractDoubleField(obj, "queueLimit");
 
-        Location loc = Location.MUMBAI;
-        if (locStr != null) {
-            try {
-                loc = Location.valueOf(locStr.toUpperCase().trim());
-            } catch (Exception ignored) {}
-        }
+        Location loc = parseLocation(locStr);
 
         double ramVal = ramMb != null ? ramMb : 16384.0;
         double speedVal = clockSpeed != null ? clockSpeed : 3200.0;
@@ -115,12 +126,7 @@ public class JsonConfigParser {
         Double count = extractDoubleField(obj, "count");
         Double interval = extractDoubleField(obj, "intervalSec");
 
-        Location loc = Location.MUMBAI;
-        if (locStr != null) {
-            try {
-                loc = Location.valueOf(locStr.toUpperCase().trim());
-            } catch (Exception ignored) {}
-        }
+        Location loc = parseLocation(locStr);
 
         double ramVal = ram != null ? ram : 15.0;
         double compVal = complexity != null ? complexity : 100.0;
@@ -159,28 +165,54 @@ public class JsonConfigParser {
         };
     }
 
+    private static Location parseLocation(String locStr) {
+        if (locStr == null) return Location.MUMBAI;
+        try {
+            return Location.valueOf(locStr.toUpperCase().trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Config error: unknown location '" + locStr + "'. Valid: "
+                    + Arrays.toString(Location.values()));
+        }
+    }
+
+    /**
+     * Replaces comments with spaces (newlines kept) so that line/column numbers in error messages
+     * still match the original file.
+     */
     private static String stripComments(String str) {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new StringBuilder(str.length());
         int len = str.length();
         boolean inQuote = false;
 
         for (int i = 0; i < len; i++) {
             char c = str.charAt(i);
-            if (c == '"' && (i == 0 || str.charAt(i - 1) != '\\')) {
-                inQuote = !inQuote;
+            if (inQuote) {
                 sb.append(c);
-            } else if (!inQuote && c == '/' && i + 1 < len && str.charAt(i + 1) == '/') {
-                // Line comment -> skip till newline
+                if (c == '\\' && i + 1 < len) {
+                    sb.append(str.charAt(++i));
+                } else if (c == '"') {
+                    inQuote = false;
+                }
+            } else if (c == '"') {
+                inQuote = true;
+                sb.append(c);
+            } else if (c == '/' && i + 1 < len && str.charAt(i + 1) == '/') {
+                // Line comment -> blank out up to (not including) the newline
                 while (i < len && str.charAt(i) != '\n' && str.charAt(i) != '\r') {
+                    sb.append(' ');
                     i++;
                 }
-            } else if (!inQuote && c == '/' && i + 1 < len && str.charAt(i + 1) == '*') {
-                // Block comment -> skip till */
-                i += 2;
-                while (i + 1 < len && !(str.charAt(i) == '*' && str.charAt(i + 1) == '/')) {
-                    i++;
+                i--;
+            } else if (c == '/' && i + 1 < len && str.charAt(i + 1) == '*') {
+                int close = str.indexOf("*/", i + 2);
+                if (close == -1) {
+                    throw SyntaxValidator.error(str, i, "unterminated /* comment");
                 }
-                i++; // skip /
+                for (int k = i; k < close + 2; k++) {
+                    char ch = str.charAt(k);
+                    sb.append(ch == '\n' || ch == '\r' ? ch : ' ');
+                }
+                i = close + 1;
             } else {
                 sb.append(c);
             }
@@ -215,11 +247,15 @@ public class JsonConfigParser {
         while (end < json.length() && isNumberChar(json.charAt(end))) {
             end++;
         }
-        if (start == end) return null;
+        if (json.startsWith("null", start)) return null;
+        if (start == end) {
+            throw new IllegalArgumentException("Config error: field \"" + field + "\" must be a number");
+        }
         try {
             return Double.parseDouble(json.substring(start, end));
-        } catch (Exception e) {
-            return null;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Config error: field \"" + field + "\" has invalid number '"
+                    + json.substring(start, end) + "'");
         }
     }
 
@@ -274,5 +310,169 @@ public class JsonConfigParser {
             }
         }
         return list;
+    }
+
+    /**
+     * Strict recursive-descent check of JSON syntax (RFC 8259). It only validates; field
+     * extraction is done by the methods above once the text is known to be well formed.
+     */
+    static final class SyntaxValidator {
+        private final String s;
+        private int pos;
+
+        SyntaxValidator(String s) {
+            this.s = s;
+        }
+
+        void validate() {
+            skipWs();
+            if (pos >= s.length()) throw error(s, pos, "file is empty");
+            if (s.charAt(pos) != '{') throw error(s, pos, "configuration must be a JSON object starting with '{'");
+            value();
+            skipWs();
+            if (pos < s.length()) throw error(s, pos, "unexpected text after the closing '}'");
+        }
+
+        private void value() {
+            skipWs();
+            if (pos >= s.length()) throw error(s, pos, "unexpected end of file, expected a value");
+            char c = s.charAt(pos);
+            switch (c) {
+                case '{' -> object();
+                case '[' -> array();
+                case '"' -> string();
+                case 't' -> literal("true");
+                case 'f' -> literal("false");
+                case 'n' -> literal("null");
+                default -> {
+                    if (c == '-' || Character.isDigit(c)) number();
+                    else throw error(s, pos, "unexpected character '" + c + "', expected a value");
+                }
+            }
+        }
+
+        private void object() {
+            int open = pos++;
+            skipWs();
+            if (peek() == '}') { pos++; return; }
+            while (true) {
+                skipWs();
+                if (peek() != '"') throw error(s, pos, pos >= s.length()
+                        ? "missing '}' for the object opened at " + where(s, open) : "expected a quoted field name");
+                string();
+                skipWs();
+                if (peek() != ':') throw error(s, pos, "expected ':' after field name");
+                pos++;
+                value();
+                skipWs();
+                char c = peek();
+                if (c == ',') {
+                    pos++;
+                    skipWs();
+                    if (peek() == '}') throw error(s, pos, "trailing comma before '}'");
+                } else if (c == '}') {
+                    pos++;
+                    return;
+                } else {
+                    throw error(s, pos, pos >= s.length()
+                            ? "missing '}' for the object opened at " + where(s, open) : "expected ',' or '}'");
+                }
+            }
+        }
+
+        private void array() {
+            int open = pos++;
+            skipWs();
+            if (peek() == ']') { pos++; return; }
+            while (true) {
+                value();
+                skipWs();
+                char c = peek();
+                if (c == ',') {
+                    pos++;
+                    skipWs();
+                    if (peek() == ']') throw error(s, pos, "trailing comma before ']'");
+                } else if (c == ']') {
+                    pos++;
+                    return;
+                } else {
+                    throw error(s, pos, pos >= s.length()
+                            ? "missing ']' for the array opened at " + where(s, open) : "expected ',' or ']'");
+                }
+            }
+        }
+
+        private void string() {
+            int open = pos++;
+            while (pos < s.length()) {
+                char c = s.charAt(pos++);
+                if (c == '"') return;
+                if (c == '\\') {
+                    if (pos >= s.length()) break;
+                    char e = s.charAt(pos++);
+                    if (e == 'u') {
+                        for (int k = 0; k < 4; k++, pos++) {
+                            if (pos >= s.length() || Character.digit(s.charAt(pos), 16) < 0) {
+                                throw error(s, pos, "invalid \\u escape");
+                            }
+                        }
+                    } else if ("\"\\/bfnrt".indexOf(e) < 0) {
+                        throw error(s, pos - 1, "invalid escape '\\" + e + "'");
+                    }
+                } else if (c == '\n' || c == '\r') {
+                    throw error(s, open, "string is not closed on the same line");
+                }
+            }
+            throw error(s, open, "unterminated string");
+        }
+
+        private void number() {
+            int start = pos;
+            if (peek() == '-') pos++;
+            if (peek() == '0') {
+                pos++;
+            } else if (Character.isDigit(peek())) {
+                while (Character.isDigit(peek())) pos++;
+            } else {
+                throw error(s, pos, "invalid number");
+            }
+            if (peek() == '.') {
+                pos++;
+                if (!Character.isDigit(peek())) throw error(s, pos, "expected digits after '.'");
+                while (Character.isDigit(peek())) pos++;
+            }
+            if (peek() == 'e' || peek() == 'E') {
+                pos++;
+                if (peek() == '+' || peek() == '-') pos++;
+                if (!Character.isDigit(peek())) throw error(s, pos, "expected digits in exponent");
+                while (Character.isDigit(peek())) pos++;
+            }
+            if (pos == start) throw error(s, pos, "invalid number");
+        }
+
+        private void literal(String word) {
+            if (!s.startsWith(word, pos)) throw error(s, pos, "unexpected text, expected a value");
+            pos += word.length();
+        }
+
+        private char peek() {
+            return pos < s.length() ? s.charAt(pos) : '\0';
+        }
+
+        private void skipWs() {
+            while (pos < s.length() && Character.isWhitespace(s.charAt(pos))) pos++;
+        }
+
+        static String where(String text, int index) {
+            int line = 1, col = 1;
+            for (int i = 0; i < Math.min(index, text.length()); i++) {
+                if (text.charAt(i) == '\n') { line++; col = 1; } else { col++; }
+            }
+            return "line " + line + ", column " + col;
+        }
+
+        static IllegalArgumentException error(String text, int index, String msg) {
+            return new IllegalArgumentException("Malformed JSON at " + where(text, index) + ": " + msg);
+        }
     }
 }

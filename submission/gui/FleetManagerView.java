@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fleet Manager and Server Health Interface for JPLB Appliance.
+ * Fleet Manager and Server Health Interface for SDSim Appliance.
  * Implements:
  * - Appliance telemetry: Operating Servers gauge, System Load, Fan Speed, CPU Temp, Network Port LEDs.
  * - Server Fleet TableView with custom status indicators and action buttons.
@@ -99,7 +99,7 @@ public class FleetManagerView extends BorderPane {
 
         header.getChildren().addAll(brand, mode, spacer, btnRefresh, btnSeed);
 
-        // Telemetry Grid (JPLB Hardware Performance Statistics Panel)
+        // Telemetry Grid (SDSim Hardware Performance Statistics Panel)
         GridPane hud = new GridPane();
         hud.setHgap(16);
         hud.setVgap(8);

@@ -1,15 +1,25 @@
 # Architectural Case Study: Global E-Commerce Platform Sizing & End-to-End HTTP Validation
 
-- **Scenario:** Sizing a global retail platform (Amazon-scale e-commerce website) for a peak flash promotional event
+> **Revision note (2026-10-26).** Earlier versions of this case study made claims that don't hold:
+> - that throughput was "validated within 9.12%" against real HTTP services;
+> - that SDSim's Least Connections "faithfully reproduces" reverse-proxy behaviour;
+> - that a 10–15 ms "HTTP protocol tax" had been proven;
+> - that read replicas, asynchronous ordering and P2C smoothing were simulated.
+>
+> Sections 2, 3, 5 and 6 are corrected below. The scorecard figures are genuine program output. For the corrected walkthrough of this scenario see [`USER_STORY_2.md`](USER_STORY_2.md); for measured accuracy, including a comparison against real HAProxy, see [`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md), Section 5.
+
+This is a hypothetical scenario; the organisation, traffic and SLAs are illustrative.
+
+- **Scenario:** Sizing a global retail platform for a peak flash promotional event
 - **Shopper Population:** 100,000 concurrent active shoppers ($Z = 4.0\text{ s}$ think time) generating $25{,}000\text{ req/s}$ sustained nominal, surging to $35{,}000\text{ req/s}$ (+40% surge buffer)
 - **Workload Mixture:** 3-tier e-commerce transaction mix ($60\%$ Catalog Browse & Search, $25\%$ Cart Mutation, $15\%$ Order Checkout & Signature; weighted mean $\bar{D} = 11.506\text{ RC-MC}$)
 - **Geographic Footprint:** $40\%$ North America (US-East / US-West), $30\%$ Europe (Frankfurt), $30\%$ Asia-Pacific (Tokyo / Mumbai)
 - **Compute Budget:** 512 vCPUs (256 physical cores), 1,024 GB RAM on AWS `c6i` compute instances ($\$15{,}885\text{ / month}$ on-demand)
 - **Production SLAs:** $\text{P95} \le 30\text{ ms}$, $\text{P99} \le 50\text{ ms}$, Client Availability $\ge 99.9\%$
 - **Validation Tools:**
-  - [`HttpEndToEndValidationExperiment.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/HttpEndToEndValidationExperiment.java)
-  - [`EcommerceGlobalCapacityPlanner.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/EcommerceGlobalCapacityPlanner.java)
-  - [`RegionalTieredPeakEwmaP2CAlgorithm.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/RegionalTieredPeakEwmaP2CAlgorithm.java)
+  - [`HttpEndToEndValidationExperiment.java`](examples/HttpEndToEndValidationExperiment.java)
+  - [`EcommerceGlobalCapacityPlanner.java`](examples/EcommerceGlobalCapacityPlanner.java)
+  - [`RegionalTieredPeakEwmaP2CAlgorithm.java`](RegionalTieredPeakEwmaP2CAlgorithm.java)
 
 ---
 
@@ -19,7 +29,7 @@ A global e-commerce retail enterprise is preparing for an annual flash-crowd sho
 
 The infrastructure and platform engineering teams must answer three fundamental engineering questions:
 
-1. **How accurate is discrete-event simulation compared to a real HTTP service?** Can the JPLB simulator be trusted to reflect real TCP sockets, HTTP/1.1 protocol overhead, and reverse proxy routing before sizing production fleets?
+1. **How accurate is discrete-event simulation compared to a real HTTP service?** Can the SDSim simulator be trusted to reflect real TCP sockets, HTTP/1.1 protocol overhead, and reverse proxy routing before sizing production fleets?
 2. **Can a single centralized monolith satisfy global tail-latency SLAs?** Or does the physical speed of light in fiber force compute to the edge?
 3. **If compute is distributed globally, what happens to database writes?** Does moving compute to regional edge nodes solve latency if checkout transactions must synchronously commit to a central primary database?
 
@@ -27,7 +37,7 @@ The infrastructure and platform engineering teams must answer three fundamental 
 
 ## 2. End-to-End Physical Validation: Real HTTP Service vs. Discrete-Event Simulation
 
-To establish simulation credibility, [`HttpEndToEndValidationExperiment.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/HttpEndToEndValidationExperiment.java) executes physical load tests using real loopback TCP sockets, real Java `HttpServer` instances, and concurrent virtual clients (`HttpClient`), paired directly against the JPLB discrete-event simulation engine with identical request traces and CPU workloads.
+[`HttpEndToEndValidationExperiment.java`](examples/HttpEndToEndValidationExperiment.java) runs real Java `HttpServer` backends over loopback TCP, driven by concurrent `HttpClient` virtual clients, next to a SDSim simulation using the same request mix and CPU work. **It does not run the same workload on both sides** (see the corrected findings below), so it is a demonstration rather than a validation.
 
 Run command:
 ```bash
@@ -48,7 +58,7 @@ java -cp "bin:lib/*:lib/javafx/*" submission.examples.HttpEndToEndValidationExpe
 ------------------------------------------------------------------------------------------------------------------
 COMPARATIVE VALIDATION MATRIX: Stage 2A: 3-Node Cluster (Least Connections)
 ------------------------------------------------------------------------------------------------------------------
-Performance Metric     | Real HTTP Service  | JPLB DES Simulation | Rel Error    | Validation Status
+Performance Metric     | Real HTTP Service  | SDSim DES Simulation | Rel Error    | Validation Status
 ------------------------------------------------------------------------------------------------------------------
 Throughput (req/s)     | 907.1 r/s          | 989.8 r/s          |       9.12% | VALIDATED (<= 15%)
 Mean Response Time     | 19.52 ms           | 4.96 ms            |      74.61% | OUTSIDE TOL (> 20%)
@@ -66,7 +76,7 @@ Real Backend Server Request Distribution:
 ------------------------------------------------------------------------------------------------------------------
 COMPARATIVE VALIDATION MATRIX: Stage 2B: 3-Node Cluster (Round Robin)
 ------------------------------------------------------------------------------------------------------------------
-Performance Metric     | Real HTTP Service  | JPLB DES Simulation | Rel Error    | Validation Status
+Performance Metric     | Real HTTP Service  | SDSim DES Simulation | Rel Error    | Validation Status
 ------------------------------------------------------------------------------------------------------------------
 Throughput (req/s)     | 914.8 r/s          | 989.8 r/s          |       8.20% | VALIDATED (<= 15%)
 Mean Response Time     | 19.34 ms           | 5.14 ms            |      73.41% | OUTSIDE TOL (> 20%)
@@ -80,16 +90,23 @@ Real Backend Server Request Distribution:
   - Backend-3 (port 18083) : 300 requests (33.3%)
 ```
 
-### Key Validation Findings
-1. **Cluster Throughput Validated Within 9.12%:** When requests are distributed across multiple backend nodes, the discrete-event simulation predicts cluster throughput within **$8.20\%\text{--}9.12\%$** of physical reality, satisfying standard engineering validation criteria ($\le 15\%$).
-2. **Dispatch Symmetry Is Exact:** Real Least Connections and Round Robin proxies balanced traffic with near-perfect symmetry across the 3 backends ($33.9\%$, $32.8\%$, $33.3\%$), confirming that [`LeastConnectionsAlgorithm.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/LeastConnectionsAlgorithm.java) faithfully reproduces real-world reverse proxy distribution physics.
-3. **The Protocol Tax:** Real HTTP socket connection, TCP header parsing, and thread pool scheduling add $\approx 10\text{--}15\text{ ms}$ of baseline latency under concurrent load, setting the physical floor for end-user response time.
+### Corrected findings
+1. **The throughput "match" is not a prediction.** The real side is a closed loop (18 clients, at most 18 requests in flight). The simulation uses fixed arrivals every 1 ms, so its ~990 req/s is that hard-coded arrival rate. The 8–9% "errors" compare reality with a constant. The tables above use a 15% throughput tolerance; the project's declared tolerance is ±10%.
+2. **Latency was 68–76% off on every metric.**
+3. **The even traffic split doesn't verify Least Connections.** With three identical backends, Round Robin produces the same 33/33/33 split, and the two policies tie in reality (19.5 vs 19.3 ms mean). The proxy is a custom Java implementation, not a production load balancer.
+4. **There is no 10–15 ms "protocol tax".** Real latency follows Little's law for 18 requests in flight (18 / 907 req/s ≈ 19.8 ms, against 19.5 ms measured). That is queueing, made worse by the load generator, proxy and backends sharing the same CPUs. Connections are reused, and loopback TCP handshakes take microseconds.
+
+### What a valid comparison showed
+A later test ran real **HAProxy 3.0** (`roundrobin`, `leastconn`, `random(2)`) in front of uneven backends (1, 1 and 2 worker threads). Every process was pinned to its own cores, load came from an open-loop generator, and each configuration ran 10 replications on traces identical to SDSim's ([`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md), Section 5):
+- **Round robin was the worst policy in both systems.** SDSim gets the coarse ranking right.
+- **SDSim underestimated round robin's penalty by 7–12×,** and could not tell Least Connections from P2C.
+- **Absolute P99 was 41–91% too optimistic,** because real processing time rose with load and slowed by about 50% for seconds at a time, which SDSim does not model.
 
 ---
 
 ## 3. Iterative Architecture Design for 100,000 Shoppers
 
-With the discrete-event model calibrated and validated, [`EcommerceGlobalCapacityPlanner.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/EcommerceGlobalCapacityPlanner.java) evaluates three progressive architectures for 100,000 active shoppers.
+[`EcommerceGlobalCapacityPlanner.java`](examples/EcommerceGlobalCapacityPlanner.java) evaluates three progressive architectures for 100,000 active shoppers. All three run at 18–22% CPU load, so their differences come almost entirely from network round-trip times, which are documented estimates rather than measurements.
 
 All three designs share an identical hardware compute budget:
 - **Total Compute:** 512 vCPUs (256 physical cores on Intel Xeon Platinum 8375C @ $3.5\text{ GHz}$)
@@ -98,7 +115,7 @@ All three designs share an identical hardware compute budget:
 
 ### Iteration 1: Centralized Monolith (US-East N. Virginia)
 - **Topology:** 8x 64-vCPU `c6i.16xlarge` instances clustered in `us-east-1`.
-- **Routing:** Global Anycast directs all shoppers to the central US-East cluster via [`LeastConnectionsAlgorithm.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/LeastConnectionsAlgorithm.java).
+- **Routing:** Global Anycast directs all shoppers to the central US-East cluster via [`LeastConnectionsAlgorithm.java`](LeastConnectionsAlgorithm.java).
 - **Database:** Single primary database collocated with compute in US-East.
 
 ### Iteration 2: Multi-Region Edge Compute with Synchronous Database Writes
@@ -108,12 +125,12 @@ All three designs share an identical hardware compute budget:
   - 5x Europe (`eu-central-1` Frankfurt): 160 vCPUs (covers Europe & Middle East)
   - 3x Asia-Pacific (`ap-northeast-1` Tokyo): 96 vCPUs (covers Japan & East Asia)
   - 2x Asia-Pacific (`ap-south-1` Mumbai): 64 vCPUs (covers India & South Asia)
-- **Routing:** [`GeoProximityAlgorithm.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/GeoProximityAlgorithm.java) routes shoppers to their geographically nearest regional edge.
+- **Routing:** [`GeoProximityAlgorithm.java`](GeoProximityAlgorithm.java) routes shoppers to their geographically nearest regional edge.
 - **Data Persistence:** Read traffic (Catalog & Cart) is served locally. However, Checkout write transactions synchronously forward to the primary database in US-East and wait for cross-region WAN commit acknowledgment before responding.
 
 ### Iteration 3: Tiered Edge-Gateway Architecture with Local Read-Replicas, Asynchronous Order Ingest, and SOTA Peak-EWMA P2C
 - **Topology:** Identical 16x 32-vCPU `c6i.8xlarge` instances across the 5 global regions.
-- **Routing:** 2-Tier routing via [`RegionalTieredPeakEwmaP2CAlgorithm.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/RegionalTieredPeakEwmaP2CAlgorithm.java):
+- **Routing:** 2-Tier routing via [`RegionalTieredPeakEwmaP2CAlgorithm.java`](RegionalTieredPeakEwmaP2CAlgorithm.java):
   - **Tier 1 (Global Edge):** GeoDNS / Anycast BGP routes the client to the nearest regional cloud cluster.
   - **Tier 2 (Regional Cluster):** Inside the regional cluster, Power of Two Choices (P2C) weighted by Peak EWMA latency feedback dynamically balances load across local nodes, avoiding micro-burst hot spots.
 - **Data Persistence:**
@@ -180,30 +197,31 @@ Iter 3: Geo-Edge + Async Ingest + P2C    33,373 r/s   3.37 ms  10.34 ms  11.72 m
   - Tokyo checkouts: $3.5\text{ ms} + 155\text{ ms DB RTT} = 158.5\text{ ms}$
   - Mumbai checkouts: $3.5\text{ ms} + 170\text{ ms DB RTT} = 173.5\text{ ms}$
 - **Tail Latency Degradation:** Because checkout constitutes $15\%$ of traffic, the 95th and 99th percentiles were dominated by write stalls, elevating EU P99 to **$96.68\text{ ms}$** and APAC P99 to **$180.77\text{ ms}$**, breaching production SLAs.
+- **How this was computed:** the database write is not simulated. After the simulation runs, the planner adds the round trip to US-East to each request with `complexity > 20.0` (checkouts, plus a few misclassified requests). The wait never holds a core or connection, so it can't cause queueing or timeouts. The result is round-trip arithmetic, correct in direction but not evidence of simulator accuracy.
 
-### C. Why Iteration 3 (Tiered Edge + Async Decoupling + SOTA P2C) Won
-- **Asynchronous Order Ingestion:** By decoupling checkout order confirmation from central database synchronization (writing orders to a local durable regional buffer/stream), checkout transactions returned locally in $\approx 11\text{ ms}$.
-- **Two-Tier SOTA Routing:**
-  - Anycast BGP localized traffic to the regional edge cluster.
-  - [`RegionalTieredPeakEwmaP2CAlgorithm.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/RegionalTieredPeakEwmaP2CAlgorithm.java) smoothed within-region server utilization, eliminating micro-queue hot spots.
-- **Universal SLA Compliance:** Under nominal load ($25{,}000\text{ req/s}$), global P99 was **$11.68\text{ ms}$**. Under a $+40\%$ flash surge ($35{,}000\text{ req/s}$), global P99 remained rock-solid at **$11.72\text{ ms}$** with **$100.0\%$ pass rate** and **$21.5\%$ cluster utilization**.
+### C. What Iteration 3 shows (and what it doesn't)
+- **What was simulated:** Iteration 3 is Iteration 2 without the added database round trip, plus a different routing algorithm. Read replicas, regional write buffers, replication and reconciliation are **not modelled**, so the ≈11 ms checkout latency assumes the asynchronous path costs nothing.
+- **Routing:** at about 21% load, nearest-region routing decides nearly everything. The run doesn't show that [`RegionalTieredPeakEwmaP2CAlgorithm.java`](RegionalTieredPeakEwmaP2CAlgorithm.java) removed any hot spots, and the algorithm change is confounded with the architecture change.
+- **Result:** global P99 of **11.68 ms** at 25,000 req/s and **11.72 ms** at 35,000 req/s, with a 100.0% pass rate and 21.5% cluster utilization. This is the latency of serving every request in-region with no cross-region round trip, a useful upper bound on the benefit, not a demonstration that the design works.
 
 ---
 
 ## 6. Critical Operational Limitations & Real-World Realities
 
-Engineers adopting this architectural pattern must explicitly design for the operational trade-offs documented in [`SIMULATION_ACCURACY.md`](file:///home/varaa/Documents/a_Coding/JPLB/SIMULATION_ACCURACY.md):
+Engineers adopting this architectural pattern must explicitly design for the operational trade-offs documented in [`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md):
 
 1. **Eventual Consistency and Inventory Race Conditions:** Asynchronous order ingestion means inventory reservation and card authorization occur downstream. The platform must implement compensating transactions, reservation holding patterns, and customer notification workflows to handle rare oversell or payment decline scenarios.
 2. **Real-World Last-Mile Internet Latency:** Discrete event simulation models data center ingress and fiber transit. Real cellular networks (4G/5G) and domestic Wi-Fi add $20\text{--}60\text{ ms}$ of last-mile physical latency outside the cloud provider network.
-3. **HTTP Protocol Tax:** As proven by our end-to-end socket validation in Section 2, TLS negotiation and HTTP framing add an empirical $\approx 10\text{--}15\text{ ms}$ floor to real-world requests.
+3. **Connection costs:** a new TCP plus TLS connection adds 1–2 extra round trips before the first byte; SDSim charges one round trip per request. (The "10–15 ms protocol tax" reported in earlier versions was queueing, not protocol cost; see Section 2.)
+4. **Databases and asynchronous paths are not simulated:** replication lag, write-buffer latency and order reconciliation are absent, and Iteration 2's write penalty is added after the simulation.
+5. **Absolute latency:** behind a real HAProxy, SDSim's P99 was 41–91% too optimistic under load. Treat the scorecard's absolute values as lower bounds and validate the chosen design with a real load test.
 
 ---
 
 ## 7. Artifacts and Source Code Links
 
-- **End-to-End HTTP Service Validator:** [`HttpEndToEndValidationExperiment.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/HttpEndToEndValidationExperiment.java)
-- **E-Commerce Global Capacity Planner:** [`EcommerceGlobalCapacityPlanner.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/EcommerceGlobalCapacityPlanner.java)
-- **Tiered Anycast + Regional Peak-EWMA P2C Algorithm:** [`RegionalTieredPeakEwmaP2CAlgorithm.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/RegionalTieredPeakEwmaP2CAlgorithm.java)
-- **Simulation Accuracy & Known Physical Discrepancies:** [`SIMULATION_ACCURACY.md`](file:///home/varaa/Documents/a_Coding/JPLB/SIMULATION_ACCURACY.md)
-- **Handshake Command Reference:** [`COMMANDS.md`](file:///home/varaa/Documents/a_Coding/JPLB/COMMANDS.md)
+- **End-to-End HTTP Service Validator:** [`HttpEndToEndValidationExperiment.java`](examples/HttpEndToEndValidationExperiment.java)
+- **E-Commerce Global Capacity Planner:** [`EcommerceGlobalCapacityPlanner.java`](examples/EcommerceGlobalCapacityPlanner.java)
+- **Tiered Anycast + Regional Peak-EWMA P2C Algorithm:** [`RegionalTieredPeakEwmaP2CAlgorithm.java`](RegionalTieredPeakEwmaP2CAlgorithm.java)
+- **Simulation Accuracy & Known Physical Discrepancies:** [`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md)
+- **Command Reference:** [`COMMANDS.md`](COMMANDS.md)

@@ -1,0 +1,57 @@
+% Use case diagram for SDSim
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  uc/.style={draw=black!75, fill=yellow!8, ellipse, minimum width=4.1cm, minimum height=0.85cm, align=center, inner sep=1pt, line width=0.6pt},
+  assoc/.style={line width=0.6pt, draw=black!70},
+  rel/.style={-{Stealth[length=2mm]}, dashed, line width=0.6pt, draw=black!60},
+  stereo/.style={font=\sffamily\scriptsize\itshape, fill=white, inner sep=1pt},
+]
+\newcommand{\actor}[3]{%
+  \begin{scope}[shift={(#1)}]
+    \draw[line width=0.8pt] (0,0.55) circle (0.22);
+    \draw[line width=0.8pt] (0,0.33) -- (0,-0.25);
+    \draw[line width=0.8pt] (-0.35,0.12) -- (0.35,0.12);
+    \draw[line width=0.8pt] (0,-0.25) -- (-0.28,-0.7);
+    \draw[line width=0.8pt] (0,-0.25) -- (0.28,-0.7);
+    \node[align=center, font=\sffamily\footnotesize\bfseries] (#2) at (0,-1.05) {#3};
+  \end{scope}}
+
+% system boundary
+\draw[line width=0.9pt, rounded corners=6pt, fill=gray!3] (2.3,-0.4) rectangle (12.7,12.4);
+\node[font=\sffamily\bfseries] at (7.5,12.05) {SDSim -- Server Dynamics Simulator};
+
+\actor{0.6,7.2}{planner}{Capacity Planner /\\Systems Engineer}
+\actor{0.6,1.6}{researcher}{Researcher /\\Student}
+\actor{14.5,4.2}{db}{SQLite\\Database}
+\coordinate (P) at (0.95,7.25);
+\coordinate (R) at (0.95,1.65);
+\coordinate (D) at (14.15,4.25);
+
+\node[uc] (u1)  at (5.0,11.0) {Build topology on canvas};
+\node[uc] (u2)  at (5.0,9.8)  {Manage server fleet (CRUD)};
+\node[uc] (u3)  at (5.0,8.6)  {Select algorithm \& workload};
+\node[uc] (u4)  at (5.0,7.4)  {Run batch simulation};
+\node[uc] (u5)  at (5.0,6.2)  {Run live traffic mode};
+\node[uc] (u6)  at (5.0,5.0)  {View telemetry dashboard};
+\node[uc] (u7)  at (5.0,3.8)  {Compare algorithms\\(Algorithm Arena)};
+\node[uc] (u8)  at (5.0,2.4)  {Run simulation from\\\texttt{config.json} (CLI)};
+\node[uc] (u9)  at (5.0,1.1)  {Run capacity / stress test};
+\node[uc] (u10) at (5.0,-0.0) {Run test suites};
+
+\node[uc] (i1) at (10.3,7.4) {Validate topology};
+\node[uc] (i2) at (10.3,5.6) {Persist run \& request logs};
+\node[uc] (i3) at (10.3,9.8) {Sync servers with database};
+\node[uc] (i4) at (10.3,3.2) {Apply reliability policy\\(timeouts, retries)};
+
+\foreach \u in {u1,u2,u3,u4,u5,u6,u7} \draw[assoc] (P) -- (\u.west);
+\foreach \u in {u7,u8,u9,u10} \draw[assoc] (R) -- (\u.west);
+
+\draw[rel] (u4) -- node[stereo]{\guillemotleft include\guillemotright} (i1);
+\draw[rel] (u4.east) -- node[stereo, pos=0.55]{\guillemotleft include\guillemotright} (i2.west);
+\draw[rel] (u7.east) -- node[stereo, pos=0.45]{\guillemotleft include\guillemotright} (i2.south west);
+\draw[rel] (u2) -- node[stereo]{\guillemotleft include\guillemotright} (i3);
+\draw[rel] (i4.west) -- node[stereo, pos=0.4]{\guillemotleft extend\guillemotright} (u8.east);
+
+\draw[assoc] (i2.east) -- (D);
+\draw[assoc] (i3.east) -- (D);
+\end{tikzpicture}

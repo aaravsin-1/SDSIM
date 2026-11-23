@@ -1,9 +1,9 @@
-# Architectural Walkthrough: Sizing a 50,000-User Launch with JPLB
+# Architectural Walkthrough: Sizing a 50,000-User Launch with SDSim
 
 - **Scenario:** Sizing global application-tier capacity for a 50,000 concurrent active user launch
 - **Traffic Model:** Closed-loop interactive user population ($Z = 3.5\text{ s}$ think time) yielding $14{,}286\text{ nominal req/s}$ ($20{,}000\text{ req/s}$ peak surge)
 - **Workload:** Canonical measured enterprise mix ($50\%$ Fast Read, $30\%$ CRUD, $20\%$ Heavy Write; $\bar{D} = 13.135\text{ RC-MC}$)
-- **Tool Evaluated:** JPLB Discrete Event Engine & [`EnterpriseCapacityPlanner.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/EnterpriseCapacityPlanner.java)
+- **Tool Evaluated:** SDSim Discrete Event Engine & [`EnterpriseCapacityPlanner.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/EnterpriseCapacityPlanner.java)
 
 ---
 
@@ -73,11 +73,11 @@ Arch C: Geo-Distributed Fleet  14,194 r/s  3.73 ms 10.57 ms  11.75 ms  11.76 ms 
 Before treating this simulation as a final architecture sign-off, engineers must account for the physical and architectural boundaries documented in [`SIMULATION_ACCURACY.md`](file:///home/varaa/Documents/a_Coding/JPLB/SIMULATION_ACCURACY.md):
 
 ### 1. The Database Is Omitted
-- JPLB models compute duration, queue buffers, and regional network transit for stateless application servers. It **does not model database queries, disk I/O, lock contention, or connection pooling**.
+- SDSim models compute duration, queue buffers, and regional network transit for stateless application servers. It **does not model database queries, disk I/O, lock contention, or connection pooling**.
 - **The Cross-Region Write Reality:** If an application server in Frankfurt or Oregon must execute synchronous writes to a primary database in Mumbai (e.g. stateful wallet balance deductions), the cross-region round-trip delay ($115\text{--}195\text{ ms}$) will simply shift from the client leg to the database persistence leg. Geo-distributed application nodes only eliminate WAN latency for read paths, cached data, or locally partitioned writes.
 
 ### 2. Last-Mile Public Internet Latency Is Excluded
-- JPLB's network model simulates transit between regions (e.g., client location coordinate to AWS ingress). It does not model mobile cellular latency, Wi-Fi jitter, DNS resolution, or TLS/TCP handshake handoffs, which typically add $15\text{--}60\text{ ms}$ of end-user variance before traffic ever reaches an AWS edge. Real user-perceived P99 latencies will reflect this last-mile baseline.
+- SDSim's network model simulates transit between regions (e.g., client location coordinate to AWS ingress). It does not model mobile cellular latency, Wi-Fi jitter, DNS resolution, or TLS/TCP handshake handoffs, which typically add $15\text{--}60\text{ ms}$ of end-user variance before traffic ever reaches an AWS edge. Real user-perceived P99 latencies will reflect this last-mile baseline.
 
 ### 3. Unmodeled Microarchitectural Contention
 - Physical validation experiments ([`ModelValidationExperiment.java`](file:///home/varaa/Documents/a_Coding/JPLB/submission/examples/ModelValidationExperiment.java#L526)) reveal that concurrent multi-core execution on real silicon averages **$4.26\text{ ms}$** per request versus the model's analytical **$3.76\text{ ms}$** ($+13.5\%$ slower). Under saturation ($\rho > 85\%$), unmodeled L3 cache contention and memory-bus saturation can cause real response times to be up to $50\%$ higher than the uncalibrated model.
@@ -90,7 +90,7 @@ Before treating this simulation as a final architecture sign-off, engineers must
 
 ## 5. Practical Engineering Conclusion
 
-JPLB did not eliminate the need for load testing; rather, it performed an **upstream architectural screening function**:
+SDSim did not eliminate the need for load testing; rather, it performed an **upstream architectural screening function**:
 
 1. **Eliminated the Monolith in Minutes:** Within two seconds on a laptop, the discrete-event model mathematically proved that centralizing application servers in a single region would fundamentally breach latency SLAs for transatlantic users, ruling out Architectures A and B without spinning up a single cloud instance.
 2. **Clarified Economics:** It demonstrated that geo-distributing general-purpose compute across three AWS regions is cost-neutral ($\$7{,}942/\text{mo}$ across all options), shifting the debate from cloud spend to data replication design.

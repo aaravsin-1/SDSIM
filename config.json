@@ -1,5 +1,5 @@
 {
-  // JPLB Cluster Configuration File
+  // SDSim Cluster Configuration File
   // Defines server topology, hardware specs, and scheduled incoming traffic
   "simulationName": "Pan-India Geo-Distributed Cloud Cluster",
   "algorithm": "Geo-Proximity",

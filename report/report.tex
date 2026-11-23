@@ -1,0 +1,1554 @@
+%% =====================================================================
+%%  SDSim -- Server Dynamics Simulator : Java Mini Project Report
+%%  Build:  ./build.sh        (runs pdflatex twice)
+%%  Edit the details in the block below, then rebuild.
+%% =====================================================================
+\newcommand{\ProjectTitle}{SDSim: Server Dynamics Simulator}
+\newcommand{\ProjectSubtitle}{A Discrete-Event Load-Balancer Simulation \& Benchmark Studio in Java}
+\newcommand{\CourseLine}{UCS553: Enterprise Web Application}
+\newcommand{\GuideName}{Nardeep Singh}
+\newcommand{\GuideDesignation}{Assistant Professor}
+\newcommand{\StudentOne}{1024030539 \quad Aarav Singhal}
+\newcommand{\SubmissionMonth}{November 2026}
+%% =====================================================================
+
+\documentclass[12pt,a4paper,oneside]{report}
+\usepackage[a4paper,left=3cm,right=2.5cm,top=2.5cm,bottom=2.5cm,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.82]{beramono}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[gray]{xcolor}  % force every colour (text and diagrams) to greyscale
+\usepackage{colortbl}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{pdflscape}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,calc,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+\setlength{\parskip}{4pt}
+\setlist{itemsep=2pt, topsep=4pt}
+\captionsetup{font=small, labelfont=bf, skip=6pt}
+\definecolor{tietblue}{gray}{0}
+\definecolor{codebg}{gray}{0.96}
+\definecolor{codeframe}{gray}{0.6}
+\definecolor{consolebg}{gray}{0.96}
+\definecolor{kw}{gray}{0}
+\definecolor{cm}{gray}{0.35}
+\definecolor{st}{gray}{0}
+\definecolor{rowgray}{gray}{0.93}
+
+% ---------- chapter / section style ----------
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{tietblue}}
+  {\large\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {6pt}{\LARGE}[\vspace{2pt}{\color{tietblue}\titlerule[1pt]}]
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+\titleformat{\section}{\normalfont\large\bfseries\color{tietblue}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+
+% ---------- header / footer ----------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0pt}
+% Page border on every page (including the cover), 1 cm from the paper edge
+\AddToHook{shipout/background}{\put(0,0){\tikz[overlay]\draw[line width=0.8pt]
+  (1cm,-1cm) rectangle (\paperwidth-1cm,-\paperheight+1cm);}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% ---------- code listings ----------
+\lstdefinestyle{java}{
+  language=Java, basicstyle=\ttfamily\scriptsize, keywordstyle=\color{kw}\bfseries,
+  commentstyle=\color{cm}\itshape, stringstyle=\color{st}, backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{codeframe}, numbers=left, numberstyle=\tiny\color{gray},
+  numbersep=6pt, xleftmargin=1.6em, framexleftmargin=1.4em, breaklines=true,
+  showstringspaces=false, tabsize=4, columns=fullflexible, keepspaces=true,
+  morekeywords={record, var, yield, sealed, permits}, aboveskip=6pt, belowskip=6pt,
+  captionpos=b}
+\lstdefinestyle{console}{
+  language={}, keywordstyle={}, commentstyle={}, stringstyle={}, numbers=none,
+  basicstyle=\ttfamily\scriptsize, backgroundcolor=\color{consolebg},
+  frame=single, rulecolor=\color{codeframe}, breaklines=false, columns=fixed,
+  keepspaces=true, showstringspaces=false, xleftmargin=0pt, aboveskip=6pt, belowskip=6pt,
+  captionpos=b}
+\lstdefinestyle{json}{
+  language={}, keywordstyle={}, commentstyle={}, numbers=none, xleftmargin=0pt, framexleftmargin=0pt,
+  basicstyle=\ttfamily\scriptsize, backgroundcolor=\color{codebg}, frame=single,
+  rulecolor=\color{codeframe}, columns=fullflexible, keepspaces=true, captionpos=b,
+  stringstyle=\color{st}, morestring=[b]", showstringspaces=false}
+\lstset{style=java}
+\renewcommand{\lstlistingname}{Listing}
+\renewcommand{\lstlistlistingname}{List of Listings}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\sloppy
+\setlength{\emergencystretch}{3em}
+% Diagrams were drawn for 10pt type: reset the size commands inside them.
+\newcommand{\diagramfonts}{%
+  \def\baselinestretch{1}%
+  \renewcommand{\tiny}{\fontsize{5}{6}\selectfont}%
+  \renewcommand{\scriptsize}{\fontsize{7}{8}\selectfont}%
+  \renewcommand{\footnotesize}{\fontsize{8}{9.5}\selectfont}%
+  \renewcommand{\small}{\fontsize{9}{11}\selectfont}%
+  \renewcommand{\normalsize}{\fontsize{10}{12}\selectfont}%
+  \normalsize}
+\newcommand{\diagram}[1]{{\diagramfonts\input{diagrams/#1.tex}}}
+\newcommand{\screenshot}[3]{%
+  \begin{figure}[H]\centering
+  \fbox{\includegraphics[width=#2\linewidth]{figures/#1}}
+  \caption{#3}\label{fig:#1}\end{figure}}
+
+\hypersetup{pdftitle={SDSim: Server Dynamics Simulator -- Java Mini Project Report},
+            pdfauthor={Aarav Singhal}}
+
+\begin{document}
+
+%% =====================================================================
+%%  COVER PAGE
+%% =====================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\centering\singlespacing
+\vspace*{0cm}
+{\Large\bfseries \CourseLine\par}
+\vspace{0.4cm}
+{\large Mini Project Report\par}
+\vspace{0.7cm}
+{\color{tietblue}\rule{\linewidth}{1.2pt}\par}
+\vspace{0.35cm}
+{\huge\bfseries\color{tietblue} \ProjectTitle\par}
+\vspace{0.3cm}
+{\large\itshape \ProjectSubtitle\par}
+\vspace{0.25cm}
+{\color{tietblue}\rule{\linewidth}{1.2pt}\par}
+\vspace{0.7cm}
+{\large Under the Guidance of\par}
+\vspace{0.4cm}
+{\Large\bfseries \GuideName\par}
+\vspace{0.1cm}
+{\large \GuideDesignation\par}
+{\large Thapar Institute of Engineering \& Technology\par}
+\vspace{0.5cm}
+\includegraphics[height=2.6cm]{figures/thapar_logo.png}\par
+\vspace{0.3cm}
+\begin{flushleft}
+{\large\bfseries Submitted By:\par}
+\vspace{0.25cm}
+{\large \StudentOne\par}
+\end{flushleft}
+\vfill
+{\large Computer Science \& Engineering Department\par}
+{\large Thapar Institute of Engineering \& Technology, Patiala\par}
+\vspace{0.5cm}
+{\normalsize In Partial Fulfilment of the Requirements for the Degree of\par}
+{\normalsize\bfseries Bachelor of Engineering in Computer Engineering\par}
+\vspace{0.2cm}
+{\normalsize at\par}
+\vspace{0.2cm}
+{\normalsize Thapar Institute of Engineering \& Technology, Patiala\par}
+\vspace{0.5cm}
+{\large\bfseries \SubmissionMonth\par}
+\end{titlepage}
+
+%% =====================================================================
+%%  FRONT MATTER
+%% =====================================================================
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\markboth{Abstract}{Abstract}
+
+How many servers to buy, where to place them and which load-balancing policy should spread traffic across them are among the most expensive decisions in running an online service. They are usually made before the real traffic exists, and a wrong choice shows up only at peak load, as slow pages, dropped requests or an oversized bill. Testing alternatives on real infrastructure is slow and costly, and spreadsheet estimates based on average load miss queueing and the slowest requests that users actually notice.
+
+\textbf{SDSim (Server Dynamics Simulator)} works like a wind tunnel for server fleets. The user \emph{describes} a system (servers with their cores, clock speed, RAM, queue size and location; the traffic and the cost of each request; and a routing policy), and SDSim replays every request through it in virtual time. A million requests take seconds on a laptop, the same seed always gives the same answer, and the output is what a capacity decision needs: throughput, median and tail latency (P50/P90/P99), drops by cause and the load on every server.
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt, topsep=3pt]
+  \item \textbf{Engineers and architects} can size a fleet for a latency target, compare placements and routing policies on the same traffic before buying hardware, and test surges, failures, time-outs and retries. In one case study, three designs with the same 256 vCPUs and \$7,942 monthly cost were compared for a 50,000-user launch; only the geo-distributed one met the 60~ms P99 target (11.75~ms against 204~ms).
+  \item \textbf{Researchers and students} get a test bench for new routing algorithms: a new policy is one Java class, compared against nine built-in policies on identical, reproducible traces. Queueing and tail latency also become easy to see and experiment with.
+\end{itemize}
+
+SDSim is written in Java: a discrete-event engine built on a \code{PriorityQueue}, ten interchangeable routing algorithms (Strategy pattern), a \textbf{JavaFX} studio with a drag-and-drop topology canvas and benchmark arena, and an \textbf{SQLite} store accessed through \textbf{JDBC} and the DAO pattern with transactional rollback.
+
+All 807 automated checks pass, and Geo-Proximity routing cut average latency by 22\% compared with Round Robin in a multi-city benchmark. Against real hardware and a real HAProxy load balancer, SDSim's throughput is within 1\% and its mean response time within 20\% below about 80\% load, and it agrees that Round Robin is the worst policy on uneven servers. Near saturation it is 12--15\% optimistic, and it underestimates tail latency behind a real proxy. SDSim is therefore best used to compare and rule out designs early, so that only the shortlisted ones need a real load test.
+
+\vspace{0.4cm}
+\noindent\textbf{Keywords:} capacity planning, load balancing, discrete-event simulation, tail latency, simulation validation, Java, JavaFX, JDBC, SQLite, DAO pattern, Strategy pattern.
+
+\tableofcontents
+\listoffigures
+\listoftables
+\lstlistoflistings
+
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+%% =====================================================================
+%%  CHAPTER 1
+%% =====================================================================
+\chapter{Introduction}
+
+\section{Introduction to the Project}
+
+Almost every online service, from an e-commerce store to a university portal, runs on more than one server. A \emph{load balancer} sits in front of these servers and decides, for every incoming request, which server should handle it. How good that decision is directly controls what users feel: a good policy keeps every server busy but not overloaded, while a poor one lets some servers queue requests while others sit idle.
+
+\textbf{SDSim (Server Dynamics Simulator)} is a Java application that models this whole system in software. Rather than sending real traffic to real machines, SDSim builds a \emph{model} of the clients, the network between cities, the load balancer and each server's CPU cores, RAM and request queue. It then plays this model forward in \emph{virtual time}. Because virtual time jumps straight from one event to the next (a request arrives, a request starts on a core, a request finishes), SDSim can simulate a million requests in seconds on a laptop and give exactly the same answer every time it is run with the same seed.
+
+\paragraph{The idea.} The idea is the same as a wind tunnel or a flight simulator: try a design cheaply and safely in a model before committing to the real thing. Table~\ref{tab:approaches} compares SDSim with the two usual ways of answering ``how many servers, where, and with which policy?''.
+
+\begin{table}[H]
+\centering\small
+\caption{Three ways to evaluate a server-fleet design}
+\label{tab:approaches}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \textbf{Real load test} & \textbf{Spreadsheet or formula} & \textbf{SDSim} \\
+\midrule
+Cost per design & Hardware or cloud bill for every trial & Free & Free (runs on a laptop) \\
+Time per design & Hours to days & Minutes & Seconds \\
+Repeatable & Hard: results vary from run to run & Yes & Yes, exactly (fixed seed) \\
+Queueing and tail latency & Measured directly & Missed: works on averages & Modelled request by request \\
+Many designs and policies side by side & Rarely affordable & Limited & Built in \\
+Accuracy & The reference & Poor near peak load & Checked against real hardware (Section~\ref{sec:accuracy}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+SDSim does not replace the real load test. Its job is to explore many designs quickly and decide which few are worth one.
+
+\paragraph{Who it is for.}
+\begin{itemize}
+  \item \textbf{Engineers, architects and site-reliability teams.} Typical questions are: how many servers of which size are needed for 100,000 users at a P99 of 60~ms; whether one large data centre or several regional ones is better; which routing policy keeps the tail low when servers are uneven; and what happens during a traffic surge, a server failure or a retry storm. The capacity-planning programs also estimate the monthly AWS cost of each design, and runs started from the studio are saved in the database for later comparison.
+  \item \textbf{Researchers.} A new routing policy is a single Java class that implements the \code{LoadBalancingAlgorithm} interface. It can be tested against nine existing policies on the exact same request trace, with fixed seeds so that anyone can reproduce the result. The validation study in Chapter~4 also shows how to check such a simulator against reality.
+  \item \textbf{Students and teachers.} The GUI makes abstract ideas visible: queues building up as load approaches capacity, why the average hides the slowest requests, and how one overloaded server spoils the tail for everybody.
+\end{itemize}
+
+
+The project has four parts that work together:
+\begin{enumerate}
+  \item \textbf{Simulation core.} A discrete-event engine (\code{Simulation}) with a load balancer, ten routing algorithms, a server and hardware model (CPU, SMT/hyper-threading, RAM), a geographic network-latency model and a reliability model (time-outs and retries).
+  \item \textbf{Desktop studio.} A JavaFX application with four tabs: Topology Studio (drag-and-drop canvas), Fleet Manager, Telemetry \& Analytics, and Algorithm Arena.
+  \item \textbf{Persistence.} An SQLite database accessed through JDBC and the Data Access Object (DAO) pattern. It stores the server inventory, benchmark runs with per-request logs, canvas topologies and application settings.
+  \item \textbf{Command-line tools and experiments.} A menu-driven \code{Main} program with flags such as \code{--benchmark}, \code{--config} and \code{--test}, plus experiment programs for capacity planning and model validation.
+\end{enumerate}
+
+\section{Problem Statement}
+
+Teams that run web services repeatedly face three questions:
+\begin{itemize}
+  \item \emph{How much hardware is enough?} Too little hardware causes queueing, time-outs and dropped requests at peak load. Too much wastes money.
+  \item \emph{Where should servers be placed?} A request from Mumbai to a server in Frankfurt pays roughly 35~ms of network delay each way before any work is done.
+  \item \emph{Which routing policy should be used?} Policies that look equally good on average can behave very differently in the \emph{tail} (the slowest 1\% of requests), which is what users actually notice.
+\end{itemize}
+
+Answering these questions on real infrastructure is slow, costly and hard to repeat. Production traffic cannot be paused to try a new policy, and cloud test fleets are billed by the hour. Spreadsheet estimates that use average load miss queueing effects completely. There is therefore a need for a \textbf{fast, repeatable and visual tool} that can model a heterogeneous, geographically distributed server fleet and compare routing policies on the metrics that matter: throughput, P50/P90/P99 latency, drops and utilisation. The tool should also keep a permanent record of every experiment so results can be compared later.
+
+\section{Objectives of the Project}
+
+\begin{enumerate}
+  \item Design and implement a \textbf{discrete-event simulation engine} in Java that advances virtual time from event to event using a priority queue and models network transit, server queues, multi-core execution, memory limits, time-outs and retries.
+  \item Implement a \textbf{pluggable routing layer} in which every load-balancing policy is a class implementing one interface, so new policies can be added without changing the engine (Strategy pattern).
+  \item Implement at least the standard policies (Round Robin, Weighted Round Robin, Least Connections, Random) plus latency-aware and feedback-driven policies (Geo-Proximity, Resource-Aware, Peak-EWMA Power-of-Two-Choices and others).
+  \item Produce \textbf{accurate statistics} for every run: throughput, mean, minimum, maximum and P50/P90/P95/P99 latency, drop counts by cause, and per-server utilisation.
+  \item Build an interactive \textbf{JavaFX desktop interface} for drawing topologies, managing the server fleet, viewing charts and benchmarking several algorithms side by side.
+  \item Provide \textbf{persistent storage} using JDBC and SQLite with the DAO pattern, prepared statements, batch inserts and transactions with commit and rollback.
+  \item Handle invalid input safely through \textbf{exception handling and validation} in the configuration parser, GUI forms and database layer.
+  \item Verify correctness with \textbf{automated test suites} and keep the simulation deterministic (fixed random seeds) so results can be reproduced.
+  \item \textbf{Measure the simulator's accuracy} against real hardware and a real load balancer (HAProxy), using tolerances fixed in advance, and report where it holds and where it does not.
+\end{enumerate}
+
+\section{Scope of the Project}
+
+\paragraph{In scope.}
+\begin{itemize}
+  \item Simulation of request routing across heterogeneous servers in Indian cities and AWS regions, using documented inter-region round-trip times or a geodesic (great-circle) fibre-delay model.
+  \item CPU modelling with clock speed, core count and simultaneous multithreading (SMT) slowdown; RAM allocation with out-of-memory drops; bounded per-server backlog queues.
+  \item Open workloads (Poisson, uniform and burst arrival streams) and closed-loop users with think time.
+  \item Ten routing algorithms, a reliability policy (client deadlines, retries with back-off, random failure rate) and capacity ramp-up testing.
+  \item A JavaFX GUI, an SQLite database, a JSON configuration loader and a command-line interface.
+  \item A small real-time engine (\code{ParallelExLoadBalancer}) that runs requests on real threads using \code{CompletableFuture} and semaphores to demonstrate Java concurrency.
+\end{itemize}
+
+\paragraph{Out of scope and known limitations.}
+\begin{itemize}
+  \item Per-request processing speed is constant. It does not slow down further as a server heats up or as memory-bus contention grows.
+  \item Database calls, disk I/O, garbage-collection pauses and HTTP/TLS connection costs inside each request are not modelled.
+  \item Inter-region round-trip times are documented estimates, not live measurements.
+  \item SDSim is a planning tool. It does not route real production traffic.
+\end{itemize}
+
+%% =====================================================================
+%%  CHAPTER 2
+%% =====================================================================
+\chapter{System Design}
+
+\section{System Architecture}
+
+SDSim follows a \textbf{layered architecture} (Figure~\ref{fig:arch}). Each layer only depends on the layer below it, which keeps the simulation engine free of any GUI or database code. As a result, the same engine is used unchanged by the JavaFX studio, the command-line program, the test suites and the experiment programs.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{\diagram{architecture}}
+\caption{Layered system architecture of SDSim}
+\label{fig:arch}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Presentation layer.} The JavaFX studio (\code{SdsimApplication} and its four views), the command-line program \code{Main}, and stand-alone experiment programs. This layer collects user input and displays results.
+  \item \textbf{Application services.} Helpers that turn user intent into simulation inputs: \code{JsonConfigParser} reads \code{config.json}; \code{WorkloadTrace} and \code{RequestHelper} generate request streams; \code{CapacityLoadTester} and \code{AwsHyperScaleBenchmark} run families of simulations; \code{ParallelExLoadBalancer} is the real-thread engine.
+  \item \textbf{Discrete-event simulation core.} \code{Simulation} owns the event queue and the clock. It asks \code{LoadBalancer} to route each request, and the load balancer delegates the choice to a \code{LoadBalancingAlgorithm}. \code{Server}, \code{CPU} and \code{RAM} model the hardware, \code{ReliabilityPolicy} adds time-outs and retries, and \code{SimulationStats} summarises the results.
+  \item \textbf{Persistence layer.} DAO interfaces and their JDBC implementations, a singleton \code{DatabaseManager} that creates the schema, and the SQLite file \code{sdsim.db}.
+\end{enumerate}
+
+\section{Use Case Diagram}
+
+Figure~\ref{fig:usecase} shows how the users interact with the system. The main actor is a \emph{capacity planner or systems engineer}, who builds topologies, manages the fleet and compares algorithms. A second actor, the \emph{researcher or student}, mostly uses the command line, configuration files and test suites. The SQLite database is an external, secondary actor.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.95\linewidth}{!}{\diagram{usecase}}
+\caption{Use case diagram}
+\label{fig:usecase}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Main use cases}
+\label{tab:usecases}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{4.1cm}X@{}}
+\toprule
+Use case & Description \\
+\midrule
+Build topology & Drag clients, load balancers and servers onto the canvas, connect them with links and set latency and bandwidth. \\
+Manage server fleet & Add, list, update (status: active / drain) and delete servers; the changes are written to SQLite. \\
+Run batch simulation & Validate the topology, run the discrete-event engine for the chosen number of requests and show the results. \\
+Compare algorithms & Run the same workload through several algorithms in a background thread and store each run. \\
+View telemetry & Select a stored run and see latency series, percentile bars and the per-server workload split. \\
+Run from \code{config.json} & Load servers, requests and the algorithm name from a JSON file and run it from the command line. \\
+Run tests & Execute the unit, exhaustive and invariant test suites. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Class Diagram}
+
+Figure~\ref{fig:classcore} shows the main classes of the simulation core. \code{Simulation} \emph{owns} the event queue, the requests and a \code{LoadBalancer}. The load balancer holds one reference to a \code{LoadBalancingAlgorithm}. Because this is an interface, any of the ten concrete strategies can be plugged in at run time, which is the \textbf{Strategy design pattern}. Each \code{Server} is composed of a \code{Specs} object, which in turn holds a \code{CPU} and a \code{RAM}. \code{Event} implements \code{Comparable<Event>} so the priority queue always returns the earliest event first.
+
+\begin{landscape}
+\begin{figure}[p]
+\centering
+\resizebox{\linewidth}{!}{\diagram{class_core}}
+\caption{Class diagram of the simulation core (Strategy pattern for routing)}
+\label{fig:classcore}
+\end{figure}
+\end{landscape}
+
+Figure~\ref{fig:classdb} shows the persistence layer. Every table is reached through an interface (\code{ServerDAO}, \code{BenchmarkRunDAO}, \code{TopologyDAO}) whose implementation uses plain JDBC. All implementations obtain their connections from the single \code{DatabaseManager} instance (\textbf{Singleton pattern}).
+
+\begin{figure}[H]
+\centering
+\resizebox{0.92\linewidth}{!}{\diagram{class_db}}
+\caption{Class diagram of the persistence layer (DAO pattern)}
+\label{fig:classdb}
+\end{figure}
+
+\section{Activity Diagram}
+
+The activity diagram in Figure~\ref{fig:activity} follows one request through the engine. A request can leave the system in three ways: it \emph{completes}; it is \emph{dropped} because the chosen server's queue is full (HTTP 429); or it \emph{times out} because the client's deadline passed (HTTP 504). After a failure the reliability policy may schedule a retry, which re-enters the flow as a new arrival.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.86\linewidth}{!}{\diagram{activity}}
+\caption{Activity diagram: life cycle of one request}
+\label{fig:activity}
+\end{figure}
+
+The same flow is shown over time in the sequence diagram of Figure~\ref{fig:sequence}. It covers a batch run started from the Topology Studio and ends with the results being saved to SQLite in a single transaction.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{\diagram{sequence}}
+\caption{Sequence diagram: a batch simulation started from the GUI}
+\label{fig:sequence}
+\end{figure}
+
+\section{Database Design / ER Diagram}
+
+SDSim uses an embedded \textbf{SQLite} database (\code{sdsim.db}) with six tables, created by \code{DatabaseManager.initializeSchema()} using \code{CREATE TABLE IF NOT EXISTS}. Figure~\ref{fig:er} shows the entity--relationship diagram.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{\diagram{er}}
+\caption{Entity--relationship diagram of \code{sdsim.db}}
+\label{fig:er}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Database tables}
+\label{tab:tables}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l X@{}}
+\toprule
+\textrm{\textbf{Table}} & \textbf{Purpose and key constraints} \\
+\midrule
+servers & Server inventory shown in the Fleet Manager: name, region, coordinates, cores, RAM, clock speed, queue limit and status. Primary key \code{id}. \\
+benchmark\_runs & One row per simulation run: algorithm, request counts, throughput, P50/P90/P99 latency and average CPU use. Primary key \code{id}. \\
+request\_logs & Sampled per-request records of a run. Foreign key \code{run\_id} references \code{benchmark\_runs(id)} with \code{ON DELETE CASCADE}, so deleting a run removes its logs. \\
+topology\_nodes & Nodes drawn on the canvas, with position, hardware and network settings. \\
+topology\_links & Cables between nodes (\code{source\_id}, \code{target\_id}) with bandwidth, latency and up/down state. \\
+app\_config & Key--value settings for the application. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The schema is in third normal form: each run's summary is stored once in \code{benchmark\_runs}, and its many request rows refer to it by key instead of repeating it. Foreign-key checking is switched on for every connection with \code{PRAGMA foreign\_keys = ON}.
+
+\section{Module Description}
+
+\begin{table}[H]
+\centering\small
+\caption{Modules of SDSim}
+\label{tab:modules}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{3.4cm}X@{}}
+\toprule
+Module & Responsibility and main classes \\
+\midrule
+Simulation engine & Event loop and handlers for arrival, dispatch, completion and time-out (\code{Simulation}, \code{Event}, \code{EventType}). \\
+Routing & Chooses a server for each request and applies network delay (\code{LoadBalancer}, the \code{LoadBalancingAlgorithm} interface and its ten implementations). \\
+Hardware model & Cores, clock, SMT slowdown and RAM (\code{Server}, \code{Specs}, \code{CPU}, \code{RAM}, \code{CpuArchitectureProfile}, \code{AwsInstanceType}). \\
+Geography & Cities and AWS regions, great-circle distance and round-trip-time table (\code{Location}). \\
+Workloads & Request generators and transaction mixes (\code{Request}, \code{Work}, \code{RequestHelper}, \code{WorkloadTrace}). \\
+Reliability & Client time-outs, retries with back-off and random failures (\code{ReliabilityPolicy}). \\
+Statistics & Percentiles, throughput, drops and utilisation (\code{SimulationStats}). \\
+Configuration & Hand-written JSON parser for \code{config.json} (\code{JsonConfigParser}). \\
+Persistence & JDBC access through the DAO pattern (\code{submission.db} package). \\
+Desktop GUI & JavaFX studio: \code{SdsimApplication}, \code{TopologyCanvasView}, \code{FleetManagerView}, \code{GrafanaDashboardView}, \code{BenchmarkArenaView}. \\
+Command line & Menu and flags (\code{Main}), capacity and stress testers. \\
+Real-time engine & Multi-threaded load balancer using \code{CompletableFuture} and \code{Semaphore} (\code{ParallelExLoadBalancer}). \\
+Testing & \code{UnitTests}, \code{ExhaustiveSuiteTests}, \code{ModelInvariantTests}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%% =====================================================================
+%%  CHAPTER 3
+%% =====================================================================
+\chapter{Implementation}
+
+\section{Technologies and Tools Used}
+
+\begin{table}[H]
+\centering\small
+\caption{Technologies and tools}
+\label{tab:tech}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{4.2cm}p{3.2cm}X@{}}
+\toprule
+Technology & Version & Used for \\
+\midrule
+Java SE (OpenJDK) & 26.0.2 & Core language: records, switch expressions, streams, \code{java.util.concurrent} \\
+JavaFX & 21.0.2 & Desktop GUI: controls, \code{Canvas}, charts, \code{TableView}, \code{Task} \\
+JDBC (\code{java.sql}) & Java SE API & Database connectivity, prepared statements, transactions \\
+SQLite + sqlite-jdbc & 3.45.1 & Embedded relational database (\code{sdsim.db}) \\
+SLF4J & 2.0.12 & Logging facade required by the JDBC driver \\
+JMH & 1.37 & Micro-benchmark used to calibrate CPU cost of real work \\
+Apache Commons Math & 3.6.1 & Student-$t$ confidence intervals in validation experiments \\
+HAProxy & 3.0 & Real load balancer used to validate the simulator's ranking of policies \\
+Bash, Podman & -- & Build script (\code{run\_gui.sh}) and validation harness \\
+Git & -- & Version control \\
+Linux (Fedora) & -- & Development and test platform \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The project deliberately has \textbf{no external framework} for the core logic. The JSON parser, statistics, event queue and DAO code are all written by hand, so every Java concept used is visible in the source.
+
+\section{Project Structure / Package Structure}
+
+All source code lives under the \code{submission} folder: \textbf{80 Java source files} split into five packages (\code{submission}, \code{db}, \code{gui}, \code{examples} and \code{benchmarks}).
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[style=json, caption={Package structure of SDSim}, label={lst:tree}]
+JPLB/
+|-- run_gui.sh                   compiles everything and launches the JavaFX studio
+|-- config.json                  example simulation configuration
+|-- lib/                         javafx/, sqlite-jdbc.jar, slf4j-*.jar, jmh/
+|-- submission/                  package submission  (simulation core + CLI)
+|   |-- Main.java                CLI menu and flags (--benchmark, --config, --test ...)
+|   |-- Simulation.java          discrete-event engine
+|   |-- Event.java  EventType.java
+|   |-- LoadBalancer.java        routing + network latency model
+|   |-- LoadBalancingAlgorithm.java   strategy interface
+|   |-- RoundRobinAlgorithm.java  WeightedRoundRobinAlgorithm.java  LeastConnectionsAlgorithm.java
+|   |-- RandomAlgorithm.java  GeoProximityAlgorithm.java  ResourceAwareAlgorithm.java
+|   |-- PeakEwmaP2CAlgorithm.java  RegionalTieredPeakEwmaP2CAlgorithm.java
+|   |-- HpxAdaptiveStealingAlgorithm.java  PredictiveLatencyGradientAlgorithm.java
+|   |-- Server.java  Specs.java  CPU.java  RAM.java  CpuArchitectureProfile.java
+|   |-- Request.java  Work.java  RequestStatus.java  Location.java  Time.java
+|   |-- ReliabilityPolicy.java  SimulationStats.java  JsonConfigParser.java
+|   |-- WorkloadTrace.java  RequestHelper.java  ServerHelper.java
+|   |-- AwsInstanceType.java  AwsFleetBuilder.java  AwsHyperScaleBenchmark.java
+|   |-- CapacityLoadTester.java  ParallelExLoadBalancer.java
+|   |-- UnitTests.java  ExhaustiveSuiteTests.java  ModelInvariantTests.java
+|   |-- db/                      package submission.db  (JDBC persistence)
+|   |   |-- DatabaseManager.java
+|   |   |-- ServerDAO.java  ServerDAOImpl.java  ServerEntity.java
+|   |   |-- BenchmarkRunDAO.java  BenchmarkRunDAOImpl.java  BenchmarkRunEntity.java
+|   |   |-- RequestLogEntity.java
+|   |   `-- TopologyDAO.java  TopologyDAOImpl.java  TopologyLinkEntity.java
+|   |-- gui/                     package submission.gui (JavaFX studio)
+|   |   |-- SdsimApplication.java  TopologyCanvasView.java  TopologyNode.java
+|   |   |-- FleetManagerView.java  GrafanaDashboardView.java  BenchmarkArenaView.java
+|   |   |-- LiveTelemetrySnapshot.java
+|   |   `-- scientific_theme.css
+|   |-- examples/                package submission.examples (18 runnable programs)
+|   `-- benchmarks/              JMH calibration benchmark
+`-- validation/                  real-HAProxy validation harness and results
+\end{lstlisting}
+\end{minipage}
+
+\section{Description of Classes and Interfaces}
+
+\begin{longtable}{@{}>{\ttfamily\small}p{4.4cm}>{\small}p{1.9cm}>{\small}p{8.2cm}@{}}
+\caption{Important classes and interfaces}\label{tab:classes}\\
+\toprule
+\textrm{\textbf{Class / Interface}} & \textbf{Kind} & \textbf{Description} \\
+\midrule
+\endfirsthead
+\toprule
+\textrm{\textbf{Class / Interface}} & \textbf{Kind} & \textbf{Description} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+LoadBalancingAlgorithm & interface & Contract for every routing policy: \code{getName()}, \code{selectServer()}, and \code{default} callbacks \code{reset()}, \code{onRequestCompleted()} and \code{onRequestDropped()} for feedback-driven policies. \\
+Simulation & class & Discrete-event engine. Holds the \code{PriorityQueue<Event>}, runs the event loop and the four event handlers, applies the reliability policy and builds \code{SimulationStats}. \\
+Event & class, \code{Comparable} & One scheduled event (time, type, request, server). \code{compareTo()} orders by time, then event type, then request id, which makes runs deterministic. \\
+EventType & enum & \code{REQUEST\_ARRIVAL}, \code{REQUEST\_DISPATCH}, \code{REQUEST\_COMPLETION}, \code{REQUEST\_TIMEOUT}. \\
+LoadBalancer & class & Calls the algorithm, checks that the chosen server can accept, adds one-way network delay and records routing statistics. Methods are \code{synchronized} so it is safe to use from several threads. \\
+Server & class & A machine: specs, location, bounded backlog queue (\code{ArrayDeque}), running requests and counters. \code{canAccept()} and \code{currentLoad()} are used by the algorithms. \\
+CPU, RAM, Specs & classes & Hardware model. \code{CPU.calculateDuration()} turns work (megacycles) into seconds and applies the SMT slowdown; \code{RAM} tracks allocation with private, synchronised state. \\
+Request, Work & classes & A client request with all its timestamps, status, retry count and deadline; \code{Work} is its CPU and memory cost. \\
+RequestStatus & enum with fields & Life-cycle states, each with a display name and helper methods \code{isFinished()} and \code{isSuccess()}. \\
+ReliabilityPolicy & class + Builder & Immutable time-out/retry settings, created with factory methods (\code{disabled()}, \code{standard()}, \code{strict()}) or the nested \code{Builder}. \\
+SimulationStats & class & Computes throughput, mean, minimum, maximum and nearest-rank P50/P90/P95/P99 latency, drops by cause and utilisation, and prints the report. \\
+Location & enum & Cities and AWS regions with coordinates, Haversine distance, fibre propagation delay and a table of measured round-trip times. \\
+JsonConfigParser & class & Parses \code{config.json} without any library, rejects malformed JSON with the line and column of the error, and maps algorithm names to classes in \code{resolveAlgorithm()}. \\
+PeakEwmaP2CAlgorithm & class & Power of two random choices; picks the candidate with the lower $(\text{in-flight}+1)\times(\text{peak EWMA latency}+\text{network})$. \\
+ParallelExLoadBalancer & class & Real-time engine using an \code{ExecutorService}, \code{CompletableFuture} stages and one fair \code{Semaphore} per server. \\
+DatabaseManager & class (singleton) & Loads the JDBC driver, hands out connections and creates the schema. \\
+ServerDAO, BenchmarkRunDAO, TopologyDAO & interfaces & Data-access contracts. Their \code{*Impl} classes contain all SQL. \\
+ServerEntity, BenchmarkRunEntity, RequestLogEntity & classes & Plain objects that carry one table row between the DAO and the GUI. \\
+SdsimApplication & class \code{extends Application} & JavaFX entry point; builds the menu, masthead, tabs and console and wires the views together with callbacks. \\
+TopologyCanvasView, FleetManagerView, GrafanaDashboardView, BenchmarkArenaView & classes \code{extend BorderPane} & The four GUI tabs. \\
+\end{longtable}
+
+\paragraph{Object-oriented concepts used.}
+\begin{itemize}
+  \item \textbf{Abstraction and polymorphism:} the engine calls \code{algorithm.selectServer(...)} without knowing which of the ten classes it is talking to.
+  \item \textbf{Interfaces with default methods:} simple policies such as Round Robin do not need to override the feedback callbacks.
+  \item \textbf{Inheritance:} GUI views extend \code{BorderPane}; the application extends \code{javafx.application.Application}.
+  \item \textbf{Encapsulation:} hardware state such as \code{RAM.usedRam} and \code{CPU.activeCores} is private and changed only through synchronised methods.
+  \item \textbf{Design patterns:} Strategy (routing), DAO (persistence), Singleton (\code{DatabaseManager}), Builder (\code{ReliabilityPolicy}) and Observer-style callbacks (GUI views notify each other).
+\end{itemize}
+
+\section{Implementation of Major Modules}
+
+\subsection{Discrete-event simulation engine}
+
+The engine never advances time in fixed steps. It removes the earliest event from the priority queue, sets the clock to that event's time and runs the matching handler. Handlers may add new events, for example an arrival schedules a dispatch after the network delay. The loop ends when the queue is empty.
+
+\begin{lstlisting}[caption={Main event loop (\code{Simulation.run})}, label={lst:loop}]
+public int run() {
+    init();                                   // put every ARRIVAL event in the queue
+    serverBySid.clear();
+    for (Server s : ServerList) serverBySid.put(s.sid, s);
+
+    while (!eventQueue.isEmpty()) {
+        Event event = eventQueue.poll();      // earliest event first, O(log n)
+        if (enforceStopTime && event.timestamp > stop) break;
+        current_time = new Time(event.timestamp);
+
+        switch (event.type) {
+            case REQUEST_ARRIVAL    -> handleArrival(event.request);
+            case REQUEST_DISPATCH   -> handleDispatch(event.request, event.server);
+            case REQUEST_COMPLETION -> handleCompletion(event.request, event.server);
+            case REQUEST_TIMEOUT    -> handleTimeout(event.request);
+        }
+    }
+    this.lastStats = new SimulationStats(loadBalancer.getAlgorithm().getName(),
+                                         RequestList, ServerList, lastActivityTime);
+    this.end();
+    return 0;
+}
+\end{lstlisting}
+
+When two events happen at exactly the same time, the order matters. \code{Event.compareTo()} (Listing~\ref{lst:event}) processes completions first so that a core freed at time $t$ is visible to an arrival at the same instant. Ties are finally broken by request id, so two runs with the same input always give the same output.
+
+\begin{lstlisting}[caption={Deterministic ordering of events (\code{Event.compareTo})}, label={lst:event}]
+@Override
+public int compareTo(Event o) {
+    int timeCmp = Double.compare(this.timestamp, o.timestamp);
+    if (timeCmp != 0) return timeCmp;
+    // completions (1) before timeouts (2) before dispatches (3) before arrivals (4)
+    if (this.type != o.type) {
+        int p1 = eventTypePriority(this.type), p2 = eventTypePriority(o.type);
+        if (p1 != p2) return Integer.compare(p1, p2);
+    }
+    if (this.request != null && o.request != null)
+        return Integer.compare(this.request.rid, o.request.rid);
+    return 0;
+}
+\end{lstlisting}
+
+\subsection{Server dispatch, queueing and the CPU model}
+
+When a request reaches its server it either starts at once on an idle core, waits in the bounded backlog queue, or is dropped because the queue is full:
+
+\begin{lstlisting}[caption={Dispatch handler (\code{Simulation.handleDispatch})}, label={lst:dispatch}]
+private void handleDispatch(Request req, Server srv) {
+    if (req.status.isFinished()) {            // client already timed out in transit
+        srv.inFlightRequests = Math.max(0, srv.inFlightRequests - 1);
+        return;
+    }
+    if (srv.S.Cpu.hasIdleCore() && srv.backlogQueue.isEmpty()) {
+        tryStart(req, srv);                   // start immediately on an idle core
+    } else if (srv.backlogQueue.size() < srv.queueLimit) {
+        srv.add(req);                         // wait in the FIFO backlog
+        req.markQueued(now());
+    } else {
+        srv.totalFailedQueue++;               // backlog overflow -> HTTP 429
+        dropAtServer(req, srv, RequestStatus.DROPPED_BACKLOG_FULL);
+    }
+}
+\end{lstlisting}
+
+The time a request spends on a core is its work (in reference megacycles) divided by the clock speed in MHz. If more threads are busy than there are physical cores, hyper-threaded siblings share a core, so each runs slower. With an SMT gain $\gamma$ (for example 1.30, meaning two threads give 30\% more total throughput than one):
+\[
+t = \frac{\text{complexity}}{\text{clock}} \times \left(1 + \left(\frac{2}{\gamma}-1\right)\cdot\frac{\text{activeCores}-\text{physicalCores}}{\text{cores}-\text{physicalCores}}\right)
+\]
+This is implemented in \code{CPU.calculateDuration()}.
+
+\subsection{Load balancer and routing algorithms}
+
+\code{LoadBalancer.route()} (Listing~\ref{lst:route}) asks the current strategy for a server, rejects the request if that server cannot accept it, and computes when the request will reach the server using the client-to-server network delay.
+
+\begin{lstlisting}[caption={Routing a request (\code{LoadBalancer.route})}, label={lst:route}]
+public synchronized Server route(Request request, double currentTime) {
+    if (request == null) return null;
+    Server target = algorithm.selectServer(request, servers, currentTime);   // Strategy call
+
+    if (target == null || !target.canAccept(request)) {
+        totalDropped++;
+        request.markDropped(RequestStatus.DROPPED_BACKLOG_FULL, currentTime);
+        return null;
+    }
+    Location clientLoc = request.clientLocation != null ? request.clientLocation : Location.MUMBAI;
+    double serverArrivalTime = currentTime + oneWayLatencySeconds(clientLoc, target);
+
+    request.markDispatched(target.sid, serverArrivalTime);
+    target.inFlightRequests++;
+    totalRouted++;
+    routingDistribution.put(target.sid, routingDistribution.getOrDefault(target.sid, 0) + 1);
+    return target;
+}
+\end{lstlisting}
+
+\begin{table}[H]
+\centering\small
+\caption{Routing algorithms implemented}
+\label{tab:algos}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{4.6cm}X@{}}
+\toprule
+Algorithm & How it chooses a server \\
+\midrule
+Round Robin & Next server in turn, skipping servers that cannot accept. \\
+Weighted Round Robin & Turns weighted by cores $\times$ GHz, so stronger servers get more requests. \\
+Least Connections & Server with the fewest requests in flight. \\
+Random & Uniformly random online server (baseline). \\
+Geo-Proximity & Nearest server by network delay, then least loaded. \\
+Resource-Aware & Weighted score of idle cores, free RAM and free queue space. \\
+P2C with Peak EWMA & Samples two servers and picks the one with lower $(\text{in-flight}+1)\times\text{latency estimate}$; drops add a decaying penalty. \\
+Regional Tiered P2C & Nearest region first, then Peak-EWMA P2C inside it. \\
+HPX Adaptive Stealing & Cost = network + queue ratio $\times$ compute + back-pressure penalty. \\
+Predictive Latency Gradient & Predicted network + queue wait + compute + RAM-pressure penalty. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Reliability: time-outs and retries}
+
+When time-outs are enabled, every arrival also schedules a \code{REQUEST\_TIMEOUT} event at its deadline. If the deadline passes before the response reaches the client, the request becomes \code{DROPPED\_TIMEOUT} (HTTP 504). After any failure, \code{afterFailure()} asks the \code{ReliabilityPolicy} whether to schedule a retry after the back-off delay. A policy is built fluently:
+
+\begin{lstlisting}[caption={Building a reliability policy with the Builder pattern}, label={lst:builder}]
+ReliabilityPolicy policy = ReliabilityPolicy.builder()
+        .withTimeout(1.0)              // 1 s client deadline (HTTP 504 after that)
+        .withRetries(2, 0.100)         // up to 2 retries, 100 ms back-off
+        .build();
+Simulation sim = new Simulation(loadBalancer, requests, policy);
+sim.run();
+\end{lstlisting}
+
+\subsection{JavaFX studio}
+
+\code{SdsimApplication} builds one window with a menu bar, a status masthead (\emph{ENGINE: ACTIVE}, \emph{SQLITE: CONNECTED}), four tabs and a collapsible event-log console. The views talk to each other through callbacks. For example, when the Topology Studio finishes a run it calls \code{setOnSimulationComplete}, and the application then refreshes the dashboard, the fleet table and the benchmark list. Long simulations run in a JavaFX \code{Task} on a background thread so the window never freezes. Progress is reported with \code{updateProgress()} and \code{updateMessage()}, and results return to the UI thread through \code{Platform.runLater()}.
+
+\begin{lstlisting}[caption={Running benchmarks off the UI thread (\code{BenchmarkArenaView})}, label={lst:task}]
+Task<List<BenchmarkRunEntity>> task = new Task<>() {
+    @Override
+    protected List<BenchmarkRunEntity> call() throws Exception {
+        List<BenchmarkRunEntity> results = new ArrayList<>();
+        for (int i = 0; i < selectedAlgos.size(); i++) {
+            LoadBalancingAlgorithm algo = selectedAlgos.get(i);
+            updateMessage("Running " + algo.getName() + "...");
+            updateProgress(i, selectedAlgos.size());
+            // ... build the fleet, generate the workload, run the Simulation,
+            //     save the run + request logs in one JDBC transaction ...
+        }
+        return results;
+    }
+};
+progressBar.progressProperty().bind(task.progressProperty());
+Thread th = new Thread(task);
+th.setDaemon(true);          // do not keep the JVM alive after the window closes
+th.start();
+\end{lstlisting}
+
+\subsection{Real-time concurrent engine}
+
+\code{ParallelExLoadBalancer} runs the same routing algorithms on real threads. Every request is a chain of \code{CompletableFuture} stages: routing (inside a lock, so two threads never reserve the same slot), network transit (a \code{ScheduledExecutorService} delay) and execution, which is limited by one fair \code{Semaphore} per server with as many permits as the server has cores.
+
+\section{Exception Handling}
+
+SDSim uses Java exceptions to keep bad input from crashing the program or corrupting data. Table~\ref{tab:exceptions} lists where each kind is handled.
+
+\begin{table}[H]
+\centering\small
+\caption{Exception handling in SDSim}
+\label{tab:exceptions}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily\footnotesize\raggedright\arraybackslash}p{4.3cm}>{\footnotesize\raggedright\arraybackslash}p{3.3cm}X@{}}
+\toprule
+\textrm{\textbf{Exception}} & \textbf{Where} & \textbf{How it is handled} \\
+\midrule
+IllegalArgumentException & \code{JsonConfigParser}, \code{LoadBalancer} & Thrown for malformed JSON, an unknown algorithm or location, a non-numeric field or an empty server list; caught in \code{Main}, which prints a clear message (with the line and column, or the valid names) instead of a stack trace. \\
+NumberFormatException & GUI forms & Non-numeric cores, RAM or request counts show a warning dialog instead of crashing. \\
+SQLException & All DAO classes & Propagated with \code{throws}; the GUI catches it and shows a \emph{Database Error} dialog. \\
+SQLException \textrm{(integrity check)} & \code{BenchmarkRunDAOImpl} & A log row with negative latency raises an exception inside the transaction, triggering \code{rollback()}. \\
+ClassNotFoundException & \code{DatabaseManager} & A missing JDBC driver is wrapped in a \code{RuntimeException} with advice to check \code{lib/}. \\
+IOException & \code{DatabaseManager} (temporary test DB) & Wrapped and re-thrown with context. \\
+InterruptedException & \code{ParallelEx-} \code{LoadBalancer} & Restores the interrupt flag, releases the reserved slot and marks the request \code{FAILED}. \\
+CompletionException & \code{ParallelEx-} \code{LoadBalancer} & Signals a rejected request through the future chain. \\
+Task failure & GUI background tasks & \code{task.getException()} is shown in an error dialog. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The most important case is the database transaction (Listing~\ref{lst:tx}). The run and all its log rows are written together. If anything fails, everything is rolled back, a failure in the rollback itself is attached with \code{addSuppressed()}, and the connection is always restored and closed in \code{finally}.
+
+\begin{lstlisting}[caption={Transaction with commit, rollback and \code{finally} (\code{BenchmarkRunDAOImpl})}, label={lst:tx}]
+Connection conn = null;
+boolean originalAutoCommit = true;
+try {
+    conn = dbManager.getConnection();
+    originalAutoCommit = conn.getAutoCommit();
+    conn.setAutoCommit(false);                         // begin transaction
+    try (PreparedStatement pstmtRun = conn.prepareStatement(sqlRun)) {
+        populateRunStatement(pstmtRun, run);
+        pstmtRun.executeUpdate();                      // 1. parent row
+    }
+    try (PreparedStatement pstmtLog = conn.prepareStatement(sqlLog)) {
+        for (RequestLogEntity log : logs) {
+            if (log.getLatencyMs() < 0)                // integrity check
+                throw new SQLException("Transaction validation error: Negative latency detected ("
+                                       + log.getLatencyMs() + ")");
+            pstmtLog.setString(1, log.getRunId());
+            /* ... remaining parameters ... */
+            pstmtLog.addBatch();
+        }
+        pstmtLog.executeBatch();                       // 2. child rows in one batch
+    }
+    conn.commit();                                     // 3. success
+} catch (Exception e) {
+    if (conn != null) {
+        try { conn.rollback(); }                       // 4. undo everything
+        catch (SQLException rollbackEx) { e.addSuppressed(rollbackEx); }
+    }
+    if (e instanceof SQLException) throw (SQLException) e;
+    throw new SQLException("Transaction failed and was rolled back", e);
+} finally {
+    if (conn != null) {
+        try { conn.setAutoCommit(originalAutoCommit); } catch (SQLException ignored) {}
+        try { conn.close(); } catch (SQLException ignored) {}
+    }
+}
+\end{lstlisting}
+
+GUI forms validate each field and catch \code{NumberFormatException} before touching the database:
+
+\begin{lstlisting}[caption={Input validation in the Fleet Manager form}, label={lst:validate}]
+String name = tfName.getText() != null ? tfName.getText().trim() : "";
+if (name.isEmpty()) {
+    showAlert(Alert.AlertType.WARNING, "Input Validation Error", "Server name cannot be empty.");
+    return;
+}
+int cores;
+try {
+    cores = Integer.parseInt(tfCores.getText().trim());
+    if (cores <= 0 || cores > 256) {
+        showAlert(Alert.AlertType.WARNING, "Input Validation Error", "CPU cores must be between 1 and 256.");
+        return;
+    }
+} catch (NumberFormatException e) {
+    showAlert(Alert.AlertType.WARNING, "Input Validation Error", "CPU cores must be a valid integer.");
+    return;
+}
+try {
+    serverDao.insert(newServer);
+    loadServersFromDatabase();
+} catch (SQLException e) {
+    showAlert(Alert.AlertType.ERROR, "Database Error", "Failed to insert server: " + e.getMessage());
+}
+\end{lstlisting}
+
+\section{Collection Framework Usage}
+
+The Java Collections Framework is central to SDSim. Each collection was chosen for the operation it makes fast (Table~\ref{tab:collections}).
+
+\begin{table}[H]
+\centering\small
+\caption{Collections used and why}
+\label{tab:collections}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily\footnotesize\raggedright\arraybackslash}p{4.4cm}>{\footnotesize\raggedright\arraybackslash}p{3.3cm}X@{}}
+\toprule
+\textrm{\textbf{Collection}} & \textbf{Where} & \textbf{Why this collection} \\
+\midrule
+PriorityQueue<Event> & \code{Simulation} (event queue) & Always returns the earliest event; \code{add} and \code{poll} are $O(\log n)$. Ordering comes from \code{Event implements Comparable}. \\
+ArrayDeque<Request> & \code{Server} (backlog) & First-in-first-out request queue with $O(1)$ add and remove at both ends. \\
+TreeMap<Double, List<Request>> & \code{Simulation} (scheduled arrivals) & Keeps arrivals sorted by time; \code{pollFirstEntry()} gives the next batch. \\
+HashMap<Integer, Server> & \code{Simulation} (server lookup) & $O(1)$ lookup of a server by id. \\
+HashMap<Integer, Integer> & \code{LoadBalancer} (routing counts) & Counts requests routed to each server with \code{getOrDefault}. \\
+ArrayList<Server>, ArrayList<Request> & Everywhere & Ordered lists with fast index access (the most-used collection, 339 uses). \\
+LinkedHashMap & Statistics, reports & Keeps insertion order so tables print in a stable order. \\
+IdentityHashMap<Server, Semaphore> & \code{ParallelEx-} \code{LoadBalancer} & One semaphore per server object. \\
+CopyOnWriteArrayList & Validation experiments & Thread-safe list that many worker threads append measured latencies to. \\
+ObservableList & JavaFX tables and charts & \code{TableView} and charts refresh automatically when the list changes. \\
+Collections. unmodifiableList / Map & \code{LoadBalancer} getters & Read-only views that protect internal state. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The Stream API is used in 56 places, for example to sample only servers that can accept traffic in the P2C algorithm:
+
+\begin{lstlisting}[caption={Collections and streams in \code{PeakEwmaP2CAlgorithm.selectServer}}, label={lst:p2c}]
+List<Server> pool = servers.stream().filter(sv -> sv.canAccept(request)).toList();
+if (pool.isEmpty()) pool = servers;
+if (pool.size() == 1) return pool.getFirst();
+
+int idx1 = random.nextInt(pool.size());            // Power of Two Choices
+int idx2 = random.nextInt(pool.size());
+while (idx2 == idx1) idx2 = random.nextInt(pool.size());
+
+Server s1 = pool.get(idx1), s2 = pool.get(idx2);
+double cost1 = calculateExpectedCost(s1, request, currentTime);
+double cost2 = calculateExpectedCost(s2, request, currentTime);
+return (cost1 <= cost2) ? s1 : s2;
+// cost = (server.inFlightRequests + 1) * (peakEwmaLatency + networkLatency)
+\end{lstlisting}
+
+\section{Database Connectivity}
+
+Database access follows the standard JDBC steps:
+\begin{enumerate}
+  \item \textbf{Load the driver:} \code{Class.forName("org.sqlite.JDBC")}.
+  \item \textbf{Open a connection:} \code{DriverManager.getConnection("jdbc:sqlite:sdsim.db")}, then enable foreign keys with \code{PRAGMA foreign\_keys = ON}.
+  \item \textbf{Create statements:} \code{Statement} for DDL and \code{PreparedStatement} with \code{?} placeholders for all data, which also prevents SQL injection.
+  \item \textbf{Execute:} \code{executeUpdate()} for INSERT/UPDATE/DELETE, \code{executeQuery()} with a \code{ResultSet} for SELECT, and \code{addBatch()}/\code{executeBatch()} for many log rows.
+  \item \textbf{Manage transactions:} \code{setAutoCommit(false)}, \code{commit()} and \code{rollback()}.
+  \item \textbf{Close resources} with try-with-resources.
+\end{enumerate}
+
+\begin{lstlisting}[caption={Singleton connection manager and schema creation (\code{DatabaseManager})}, label={lst:dbm}]
+public class DatabaseManager {
+    private static final String DEFAULT_DB_URL = "jdbc:sqlite:sdsim.db";
+    private static DatabaseManager instance;
+    private final String dbUrl;
+
+    public static synchronized DatabaseManager getInstance() {
+        if (instance == null) instance = new DatabaseManager(DEFAULT_DB_URL);
+        return instance;
+    }
+    public Connection getConnection() throws SQLException {
+        Connection conn = DriverManager.getConnection(dbUrl);
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("PRAGMA foreign_keys = ON;");
+        }
+        return conn;
+    }
+    public void initializeSchema() {
+        String sqlLogs = "CREATE TABLE IF NOT EXISTS request_logs (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, " +
+                "request_id TEXT NOT NULL, server_id TEXT NOT NULL, latency_ms REAL NOT NULL, " +
+                "status TEXT NOT NULL, bytes_transferred INTEGER NOT NULL, " +
+                "FOREIGN KEY (run_id) REFERENCES benchmark_runs(id) ON DELETE CASCADE);";
+        try (Connection conn = getConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute(sqlServers);  stmt.execute(sqlRuns);  stmt.execute(sqlLogs);
+            stmt.execute(sqlTopologyNodes);  stmt.execute(sqlTopologyLinks);  stmt.execute(sqlAppConfig);
+        } catch (SQLException e) { /* reported to the console */ }
+    }
+}
+\end{lstlisting}
+
+To keep the user's real database safe, the test suites call \code{DatabaseManager.createTemporary()}, which opens a fresh temporary SQLite file, and swap it in with \code{swapInstance()}.
+
+\section{Important Code Snippets}
+
+\subsection{The Strategy interface}
+\begin{lstlisting}[caption={\code{LoadBalancingAlgorithm} interface with default methods}, label={lst:iface}]
+public interface LoadBalancingAlgorithm {
+    String getName();
+    Server selectServer(Request request, List<Server> servers, double currentTime);
+
+    default void reset() {}
+    default void onRequestCompleted(Request request, Server server,
+                                    double completionTime, double totalLatency) {}
+    default void onRequestDropped(Request request, Server server,
+                                  double dropTime, RequestStatus status) {}
+}
+\end{lstlisting}
+
+\subsection{Enum with fields and behaviour}
+\begin{lstlisting}[caption={\code{RequestStatus} enum}, label={lst:enum}]
+public enum RequestStatus {
+    PENDING("Pending"), DISPATCHED("In-Transit"), QUEUED("Queued"),
+    PROCESSING("Processing"), COMPLETED("Completed"),
+    DROPPED_RAM_OVERLOAD("OOM-Dropped"), DROPPED_BACKLOG_FULL("Queue-Full"),
+    DROPPED_TIMEOUT("Timeout-504"), FAILED("Failed");
+
+    private final String displayName;
+    RequestStatus(String displayName) { this.displayName = displayName; }
+    public String getDisplayName() { return displayName; }
+
+    public boolean isFinished() {
+        return this == COMPLETED || this == DROPPED_RAM_OVERLOAD || this == DROPPED_BACKLOG_FULL
+            || this == DROPPED_TIMEOUT || this == FAILED;
+    }
+    public boolean isSuccess() { return this == COMPLETED; }
+}
+\end{lstlisting}
+
+\subsection{Asynchronous pipeline with \code{CompletableFuture}}
+\begin{lstlisting}[caption={Three-stage asynchronous dispatch (\code{ParallelExLoadBalancer.dispatchAsync})}, label={lst:async}]
+return CompletableFuture.supplyAsync(() -> {           // Stage 1: route under a lock
+    synchronized (routingLock) {
+        Server target = algorithm.selectServer(request, servers, 0.0);
+        if (target == null || !target.canAccept(request))
+            throw new CompletionException(new RuntimeException("Server rejected request: " + request.rid));
+        synchronized (target) { target.inFlightRequests++; }
+        return target;
+    }
+}, workerPool).thenComposeAsync(target -> {            // Stage 2: network transit
+    CompletableFuture<Server> transit = new CompletableFuture<>();
+    networkDelayScheduler.schedule(() -> transit.complete(target), delayMillis, TimeUnit.MILLISECONDS);
+    return transit;
+}, workerPool).thenApplyAsync(target -> {              // Stage 3: execute on a core
+    Semaphore cores = coreSlots.get(target);
+    cores.acquire();   // at most n_cores requests run at once (InterruptedException handled)
+    /* ... do the work, release the core, record latency ... */
+    return request;
+}, workerPool);
+\end{lstlisting}
+
+\subsection{Writing a new algorithm}
+Because of the Strategy interface, a new policy needs only one small class. The following is from \code{CustomAlgorithmExample}:
+\begin{lstlisting}[caption={A complete custom routing policy (\code{CustomAlgorithmExample})}, label={lst:custom}]
+public static class PowerOfTwoChoicesAlgorithm implements LoadBalancingAlgorithm {
+    private final Random random = new Random(42);
+
+    @Override
+    public String getName() { return "Power of Two Choices (P2C Custom)"; }
+
+    @Override
+    public Server selectServer(Request request, List<Server> servers, double currentTime) {
+        if (servers == null || servers.isEmpty()) return null;
+        if (servers.size() == 1) return servers.get(0);
+
+        int idx1 = random.nextInt(servers.size());           // 1. two random candidates
+        int idx2 = random.nextInt(servers.size());
+        while (idx2 == idx1 && servers.size() > 1) idx2 = random.nextInt(servers.size());
+        Server s1 = servers.get(idx1), s2 = servers.get(idx2);
+
+        int load1 = s1.inFlightRequests + s1.backlog();      // 2. compare their loads
+        int load2 = s2.inFlightRequests + s2.backlog();
+
+        if (s1.canAccept(request) && (!s2.canAccept(request) || load1 <= load2)) return s1;
+        else if (s2.canAccept(request)) return s2;            // 3. pick the lighter one
+        return s1;
+    }
+}
+// usage
+LoadBalancer lb = new LoadBalancer(servers, new PowerOfTwoChoicesAlgorithm());
+\end{lstlisting}
+
+%% =====================================================================
+%%  CHAPTER 4
+%% =====================================================================
+\chapter{Results and Screenshots}
+
+All screenshots in this chapter were captured from the running application on Linux (OpenJDK 26, JavaFX 21). All console outputs were produced by the commands shown, run on the same build.
+
+\section{Main Application Screen}
+
+Figure~\ref{fig:01_topology_initial.png} shows the main window when the studio starts. Along the top are the menu bar, the \emph{SDSim} masthead with the engine and database status badges, and the four tabs. The Topology Studio is open with the standard cluster: two client generators (HQ-Mumbai at 500 req/s and EU-Frankfurt at 250 req/s), the SDSim core load balancer, and four servers in Mumbai, Frankfurt and Singapore. Every cable is labelled with its latency and bandwidth. On the left is the equipment palette, and on the right is the property panel for the selected node.
+
+\screenshot{01_topology_initial.png}{1.0}{Main application screen -- Topology Studio}
+
+\section{Functional Screenshots}
+
+\paragraph{Running a batch simulation.} After choosing \emph{Peak EWMA P2C} and the \emph{Canonical Measured Mix} workload with 500 requests, clicking \emph{Run Benchmark} runs the discrete-event engine. A results dialog then appears (Figure~\ref{fig:03_batch_result.png}): all 500 requests completed at 1,871.8~req/s, with a median latency of 7.95~ms and a P99 of 148.52~ms. The run is saved to SQLite automatically.
+
+\screenshot{03_batch_result.png}{0.48}{Result dialog of a batch simulation}
+
+Back on the canvas (Figure~\ref{fig:04_topology_after_run.png}), the benchmark summary bar shows the same figures and each server node shows its utilisation bar. The selected client panel shows that HQ-Mumbai's requests completed with zero drops.
+
+\screenshot{04_topology_after_run.png}{1.0}{Topology Studio after a run, with live utilisation on each node}
+
+\paragraph{Fleet Manager.} The Fleet Manager (Figure~\ref{fig:05_fleet_manager.png}) lists the servers stored in the \code{servers} table. Each row has \emph{Active}, \emph{Drain} and \emph{Delete} buttons that run UPDATE and DELETE statements through \code{ServerDAO}. The collapsible form at the bottom registers a new node with an INSERT.
+
+\screenshot{05_fleet_manager.png}{1.0}{Fleet Manager -- server inventory backed by SQLite}
+
+\paragraph{Algorithm Arena.} The Arena runs one workload through several algorithms in a background thread and lists every stored run (Figure~\ref{fig:07_benchmark_arena.png}). With 5,000 requests of the Authoritative Enterprise Mix at 4,000~req/s, latency-aware policies (Geo-Proximity, HPX Adaptive Stealing, Predictive Latency Gradient) kept P99 near 12~ms, while Least Connections and P2C with Peak EWMA reached P99 values of about 150~ms on the same requests. The averages are close, but the tails are very different.
+
+\screenshot{07_benchmark_arena.png}{1.0}{Algorithm Arena -- multi-algorithm benchmark with stored runs}
+
+\paragraph{Telemetry dashboard.} Selecting a run in the Telemetry \& Analytics tab (Figure~\ref{fig:08_telemetry_dashboard.png}) shows metric cards, a per-request latency profile against the P50 and P99 lines, a percentile bar chart and the number of requests each server handled.
+
+\screenshot{08_telemetry_dashboard.png}{1.0}{Telemetry \& Analytics dashboard for a stored run}
+
+\section{Input and Output Demonstrations}
+
+\subsection{Simulation from a configuration file}
+
+\textbf{Input:} \code{config.json} describes four servers and ten requests, and selects the Geo-Proximity algorithm.
+
+\begin{lstlisting}[style=json, caption={Input file \code{config.json} (excerpt)}, label={lst:configjson}]
+{
+  "simulationName": "Pan-India Geo-Distributed Cloud Cluster",
+  "algorithm": "Geo-Proximity",
+  "servers": [
+    { "name": "DC-Mumbai-Core",    "location": "MUMBAI",    "ramMb": 65536, "clockSpeedMhz": 3800, "cores": 32, "queueLimit": 10000 },
+    { "name": "DC-Bengaluru-App",  "location": "BENGALURU", "ramMb": 32768, "clockSpeedMhz": 3400, "cores": 16, "queueLimit": 5000 },
+    { "name": "DC-Delhi-Edge",     "location": "DELHI",     "ramMb": 16384, "clockSpeedMhz": 3000, "cores": 8,  "queueLimit": 2500 },
+    { "name": "DC-Hyderabad-Edge", "location": "HYDERABAD", "ramMb": 8192,  "clockSpeedMhz": 2600, "cores": 4,  "queueLimit": 1000 }
+  ],
+  "requests": [ ... 10 requests with client city, CPU complexity and RAM ... ]
+}
+\end{lstlisting}
+
+\textbf{Command:} \code{java -cp "bin:lib/*" submission.Main --config config.json}
+
+\begin{lstlisting}[style=console, caption={Output of the configuration run}, label={lst:configout}]
+>>> LOADING SIMULATION CONFIG: config.json <<<
+Loaded Configuration: Pan-India Geo-Distributed Cloud Cluster
+  Servers Loaded  : 4
+  Requests Loaded : 10
+  Target Algorithm: Geo-Proximity
+
+==========================================================================================
+ SIMULATION PERFORMANCE REPORT: Geo-Proximity (Latency-Aware)
+==========================================================================================
+  Total Simulated Time :     0.2593 s     Throughput       :      38.57 req/s
+  Total Attempts       :         10       Completed        :         10 (100.0%)
+  RAM Overload Drops   :          0       Queue Full Drops :          0
+------------------------------------------------------------------------------------------
+ LATENCY BREAKDOWN (Seconds):
+  Avg Total Latency    :     0.0547 s     Min / Max Latency:   0.0060 s / 0.1393 s
+  Avg Network Latency  :     0.0016 s     P50 (Median)     :   0.0378 s
+  Avg Queue Wait Time  :     0.0000 s     P90 Latency      :   0.1356 s
+  Avg CPU Compute Time :     0.0531 s     P99 Latency      :   0.1393 s
+------------------------------------------------------------------------------------------
+ SERVER BREAKDOWN:
+  Server Name        Location     Completed  OOM Drops  Queue Drops  Utilization
+  DC-Mumbai-Core     MUMBAI       3          0          0                 1.5%
+  DC-Bengaluru-App   BENGALURU    3          0          0                 5.4%
+  DC-Delhi-Edge      DELHI        3          0          0                 2.2%
+  DC-Hyderabad-Edge  HYDERABAD    1          0          0                13.0%
+==========================================================================================
+\end{lstlisting}
+
+Because each request is sent to the nearest data centre, the average network latency is only 1.6~ms. Most of the 54.7~ms average is CPU time.
+
+\subsection{Comparing all algorithms}
+
+\textbf{Command:} \code{java -cp "bin:lib/*" submission.Main --benchmark} runs 200 requests from several Indian cities against the same four data centres, once per algorithm.
+
+\begin{lstlisting}[style=console, caption={Benchmark comparison matrix and verdict}, label={lst:bench}]
+==================================================================================================
+ BENCHMARK COMPARISON MATRIX (Across All 7 Algorithms)
+==================================================================================================
+Algorithm                      Throughput  Completed  Avg Latency  P50 Lat   P90 Lat   P99 Lat  Drops
+--------------------------------------------------------------------------------------------------
+Round Robin                     95.00 r/s     200     0.0671 s   0.0674 s  0.0978 s  0.1170 s    0
+Weighted Round Robin            96.06 r/s     200     0.0607 s   0.0609 s  0.0872 s  0.1047 s    0
+Least Connections               95.99 r/s     200     0.0648 s   0.0632 s  0.0928 s  0.1105 s    0
+P2C with Peak EWMA (SOTA)       95.99 r/s     200     0.0631 s   0.0637 s  0.0904 s  0.1097 s    0
+Geo-Proximity (Latency-Aware)   96.41 r/s     200     0.0520 s   0.0486 s  0.0808 s  0.1139 s    0
+Resource-Aware (Headroom)       95.50 r/s     200     0.0634 s   0.0629 s  0.0908 s  0.1105 s    0
+Random (Baseline)               95.50 r/s     200     0.0690 s   0.0661 s  0.1036 s  0.1332 s    0
+==================================================================================================
+ [VERDICT] FINAL BENCHMARK VERDICT & BEST OVERALL RESULT
+  * Best Overall Algorithm   : Geo-Proximity (Latency-Aware) (Composite Score: 97.6 / 100)
+  * Lowest P99 Tail Latency  : Weighted Round Robin (0.1047 s)
+  * Lowest Average Latency   : Geo-Proximity (Latency-Aware) (0.0520 s)
+  * Highest Throughput       : Geo-Proximity (Latency-Aware) (96.41 req/s)
+\end{lstlisting}
+
+\begin{table}[H]
+\centering\small
+\caption{Summary of the 200-request benchmark (from Listing~\ref{lst:bench})}
+\label{tab:benchsummary}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Algorithm} & \textbf{Avg (ms)} & \textbf{P50 (ms)} & \textbf{P99 (ms)} & \textbf{Score} \\
+\midrule
+\rowcolor{rowgray} Geo-Proximity & \textbf{52.0} & \textbf{48.6} & 113.9 & \textbf{97.6} \\
+Weighted Round Robin & 60.7 & 60.9 & \textbf{104.7} & 97.1 \\
+\rowcolor{rowgray} P2C with Peak EWMA & 63.1 & 63.7 & 109.7 & 95.1 \\
+Resource-Aware & 63.4 & 62.9 & 110.5 & 94.7 \\
+\rowcolor{rowgray} Least Connections & 64.8 & 63.2 & 110.5 & 94.4 \\
+Round Robin & 67.1 & 67.4 & 117.0 & 92.2 \\
+\rowcolor{rowgray} Random (baseline) & 69.0 & 66.1 & 133.2 & 88.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Database operations}
+
+The following command exercises every DAO operation and both transaction outcomes:\\
+\code{java -cp "bin:lib/*" submission.examples.DatabaseIntegrationExample}
+
+\begin{lstlisting}[style=console, caption={JDBC CRUD and transaction demonstration}, label={lst:dbout}]
+[INFO] SQLite database initialized and schema verified.
+
+--- Part 1: Server Inventory CRUD via DAO Pattern ---
+[INSERT] Successfully inserted 3 servers. Total count: 3
+[SELECT] Found server by ID: Core-Frankfurt-01 (Region: FRANKFURT, Cores: 32, RAM: 128 GB)
+[SELECT ALL] Total registered servers retrieved: 3
+   - Node srv-01 [Edge-Mumbai-01]: Region=MUMBAI, Cores=8, Status=ACTIVE
+   - Node srv-02 [Core-Frankfurt-01]: Region=FRANKFURT, Cores=32, Status=ACTIVE
+   - Node srv-03 [Edge-Singapore-01]: Region=SINGAPORE, Cores=16, Status=ACTIVE
+[UPDATE] Updated server srv-01 to status MAINTENANCE with 16 cores. Success: true
+[DELETE] Deleted server srv-03. Success: true. Remaining servers: 2
+
+--- Part 2: Transaction Management (Commit & Rollback) ---
+[TRANSACTION 1] Executing atomic transaction: BenchmarkRun + 5 RequestLogs...
+[TRANSACTION 1 SUCCESS] Transaction committed successfully.
+   - Benchmark runs in DB : 1
+   - Request logs committed: 5
+\end{lstlisting}
+
+\subsection{Automated tests}
+
+\textbf{Command:} \code{java -cp "bin:lib/*" submission.Main --test} and \code{submission.ModelInvariantTests}.
+
+\begin{lstlisting}[style=console, caption={Test-suite results}, label={lst:tests}]
+ EXHAUSTIVE SUITE RESULTS: 695/695 Passed in 298 ms (ALL TESTS PASSED WITH ZERO FAILURES)
+ OVERALL TEST RESULTS: 43/43 Passed (ALL TESTS PASSED)
+ ...
+ INVARIANT TEST SUITE RESULTS: 69 Passed, 0 Failed
+\end{lstlisting}
+
+\begin{table}[H]
+\centering\small
+\caption{Test suites}
+\label{tab:tests}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l r X@{}}
+\toprule
+\textrm{\textbf{Suite}} & \textbf{Passed} & \textbf{What it checks} \\
+\midrule
+UnitTests & 43 / 43 & CPU physics, routing, event timeline, JSON parsing, time-outs, retries, JDBC, GUI node conversion. \\
+ExhaustiveSuiteTests & 695 / 695 & Routing matrices for every algorithm, request accounting, geography, database and telemetry. \\
+ModelInvariantTests & 69 / 69 & Exact SMT arithmetic, event ordering at equal timestamps, deadline and retry timing, queue limits, closed-loop users, JSON parsing and malformed-config rejection, the real-thread engine, and regression tests for every bug fixed so far. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Error Handling Demonstrations}
+
+\paragraph{Invalid form input (GUI).} Pressing \emph{Register Node} with an empty name shows a warning instead of writing a bad row (Figure~\ref{fig:06_fleet_validation_error.png}). Invalid numbers produce similar messages, such as ``CPU cores must be a valid integer.''
+
+\screenshot{06_fleet_validation_error.png}{0.55}{Validation warning in the Fleet Manager form}
+
+\paragraph{Invalid topology (GUI).} Starting a run after clearing the canvas is blocked by the topology validator (Figure~\ref{fig:09_topology_validation_error.png}).
+
+\screenshot{09_topology_validation_error.png}{0.5}{Topology validation error when no load balancer is present}
+
+\paragraph{Unknown algorithm in the configuration file (CLI).} Changing \code{"algorithm"} in \code{config.json} to an unknown name raises an \code{IllegalArgumentException}. \code{Main} catches it and lists the valid names:
+
+\begin{lstlisting}[style=console, caption={Unknown algorithm name}, label={lst:badalgo}]
+>>> LOADING SIMULATION CONFIG: bad_algo.json <<<
+Loaded Configuration: Pan-India Geo-Distributed Cloud Cluster
+  Target Algorithm: Quantum-Teleport
+
+Failed to parse config: Unknown load balancing algorithm in config: 'Quantum-Teleport'.
+Valid: Round Robin, Weighted Round Robin, Least Connections, Geo-Proximity, Resource-Aware,
+Random, P2C, HPX, PLGO
+\end{lstlisting}
+
+\paragraph{Missing file (CLI).} Passing a configuration file that does not exist prints an error and returns to the shell without a stack trace:
+\begin{lstlisting}[style=console, caption={Configuration file not found}, label={lst:missing}]
+>>> LOADING SIMULATION CONFIG: missing.json <<<
+Error: Configuration file not found: missing.json
+\end{lstlisting}
+
+\paragraph{Malformed configuration (CLI).} The parser checks the whole file against the JSON grammar before reading any field. Defaults are used only when a key is \emph{absent}; a key that is present but broken is an error. In the first example below, the comma after the first server object was deleted; the second file names a location that does not exist:
+\begin{lstlisting}[style=console, caption={Malformed JSON and an unknown location are rejected with a precise message}, label={lst:malformed}]
+>>> LOADING SIMULATION CONFIG: broken.json <<<
+Failed to parse config: Malformed JSON at line 15, column 5: expected ',' or ']'
+
+>>> LOADING SIMULATION CONFIG: badloc.json <<<
+Failed to parse config: Config error: unknown location 'ATLANTIS'. Valid: [MUMBAI,
+    DELHI, BENGALURU, HYDERABAD, CHENNAI, SINGAPORE, TOKYO, FRANKFURT, IRELAND,
+    US_EAST, US_WEST]
+\end{lstlisting}
+
+\paragraph{Transaction rollback (database).} The second part of the database demonstration deliberately inserts a log row with a negative latency. The DAO throws an \code{SQLException}, the whole transaction is rolled back, and a check confirms that no partial data was written:
+
+\begin{lstlisting}[style=console, caption={Rollback of an invalid transaction}, label={lst:rollback}]
+[TRANSACTION 2] Testing Rollback: submitting batch with corrupted record (latency = -99.0ms)...
+[EXPECTED ROLLBACK] Transaction aborted as expected: Transaction validation error:
+                    Negative latency detected (-99.0)
+[VERIFICATION] Checking database state after rollback:
+   - Run 'run-a9c9282f' exists in DB: false (Expected: false)
+   - Logs written for 'run-a9c9282f': 0 (Expected: 0)
+[PASS] Rollback verification successful: Zero dirty rows written.
+\end{lstlisting}
+
+\paragraph{Overload, time-outs and retries (simulation).} \code{ReliabilityAndTimeoutExample} sends six heavy requests to one small server with a 1-second deadline and up to two retries. The simulator reports exactly how the overload fails: queue-full drops, HTTP 504 time-outs and retries. It does not crash and it does not hide the failures.
+
+\begin{lstlisting}[style=console, caption={Overload with time-outs and retries}, label={lst:reliability}]
+Active Reliability Policy: ReliabilityPolicy[Timeouts=true (1.00s), Retries=true (max=2,
+                           backoff=0.100s), ErrorRate=0.00%]
+  Total Attempts       :         18       Completed        :          0 (0.0%)
+  RAM Overload Drops   :          0       Queue Full Drops :          2
+  Timeout Drops (504)  :         16       Client Retries   :         12
+  App Failures (500)   :          0       Logical Success  :       0.0% (0 of 6 original requests)
+\end{lstlisting}
+
+\section{Simulation Accuracy and Validation}\label{sec:accuracy}
+
+A simulator is only useful if its numbers can be trusted. SDSim was therefore compared against \textbf{real measurements}: real CPU kernels running on real threads, and a real HAProxy load balancer in front of real HTTP servers. The full record is kept in the project document \code{SIMULATION\_ACCURACY.md}, and the literature behind the method is in \code{reports/Simulator validation practices.md}. This section summarises both.
+
+\paragraph{Test machine.} AMD Ryzen 5 5625U (6 physical cores, 12 hardware threads, 15~W laptop CPU), Fedora Linux, Oracle JDK 26.0.2. Measurements were taken on 26 October 2026.
+
+\subsection{Method and accuracy targets}
+
+Three rules from the simulation-validation literature (Sargent, Law, Lazowska \emph{et al.}) were followed:
+\begin{enumerate}
+  \item \textbf{Set the tolerance before measuring.} The accuracy targets in Table~\ref{tab:tolerance} were fixed before any verdict was assigned, and every verdict uses them.
+  \item \textbf{Calibration is not validation.} If a model parameter was fitted to a data set, agreement with that same data set is reported only as an \emph{in-sample fit}.
+  \item \textbf{Verification is not validation.} Checks of the simulator against its own mathematics (Little's law, request accounting, the analytic capacity ceiling) show that the code is correct, not that the model matches reality.
+\end{enumerate}
+
+\begin{table}[H]
+\centering\small
+\caption{Accuracy tolerances used for every verdict}
+\label{tab:tolerance}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{3.4cm}X@{}}
+\toprule
+\textbf{Metric} & \textbf{Tolerance} & \textbf{Basis} \\
+\midrule
+Throughput, utilisation & $\pm10\%$ & Upper end of the 5--10\% reported for queueing-network models (Lazowska \emph{et al.}) \\
+Capacity (peak throughput, maximum users) & at most 10\% optimistic & Project choice: an optimistic capacity model leads to buying too little hardware \\
+Mean and median response time & $\pm20\%$ & Inside the 10--30\% reported by Lazowska \emph{et al.} \\
+Tail latency (P95, P99) & $\pm30\%$ & Project choice; no published source sets a tolerance for percentiles \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\clearpage
+\subsection{Summary of findings}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{6.2cm}@{}}
+\caption{Accuracy verdicts by area (from \code{SIMULATION\_ACCURACY.md})}\label{tab:verdicts}\\
+\toprule
+\textbf{Area} & \textbf{Verdict} & \textbf{Key number} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Area} & \textbf{Verdict} & \textbf{Key number} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+CPU queueing on one machine, below about 80\% load (raw model) & \textbf{Passes} & Throughput within $\pm1.0\%$; mean response time within $-8.6\%$ to $-18.2\%$ \\
+CPU queueing near saturation (raw model) & \textbf{Fails} & Throughput $+11.7\%$ to $+14.6\%$ (limit $\pm10\%$); response time off by up to $-58\%$ \\
+CPU queueing with demand calibrated to measured service time & Good fit, \emph{in-sample only} & All points within $\pm15\%$, but the $\times1.137$ factor was fitted on the same sweep \\
+Maximum concurrent users at P95 $\le$ 40~ms & Raw: \textbf{fails}; calibrated: matches (in-sample) & Real 175 users; raw model 200 (+14\%); calibrated 175 \\
+Multi-core run, 10 replications, 95\% intervals & \textbf{Mixed} & Throughput $+13.1\%$ fails; mean $-11.0\%$, P50 $-16.0\%$, P95 $+0.5\%$, P99 $-5.0\%$ pass \\
+SMT (hyper-threading) gain for Zen~3 & \textbf{Wrong for this host} & Measured $+1.5\%$ against the model's $+35\%$ \\
+AWS on-demand prices & Mostly correct & c6i and r6i exact; m6i $-1\%$; hpc6id about $-27\%$ \\
+Inter-region round-trip times & Not verified & Physically possible (1.2--1.7$\times$ the speed-of-light minimum), but no measured data set was available \\
+Policy \emph{ranking} vs.\ real HAProxy & \textbf{Partial} & Round Robin worst in both systems at both loads; Least Connections vs.\ P2C not separable; 2 of 6 pairwise comparisons agree \\
+Absolute latency behind a real proxy & \textbf{Fails} & Simulated P99 41--91\% too low \\
+Open-loop saturation (verification) & Correct & Peak goodput 97.7\% of the analytic ceiling; accounting identity holds on every row \\
+\end{longtable}
+
+\subsection{Multi-core validation with confidence intervals}
+
+\code{ModelValidationExperiment} ran 10 independent repetitions of 6,000 requests on 6 worker threads. The workload used real CPU kernels (50\% Read, 30\% CRUD, 20\% Write), and each run was paired with a simulation of the same trace. Intervals are Student-$t$ 95\% intervals ($\nu = 9$, $t = 2.262$).
+
+\begin{table}[H]
+\centering\small
+\caption{Multi-core validation: physical machine vs.\ SDSim}
+\label{tab:multicore}
+\setlength{\tabcolsep}{4pt}\footnotesize
+\begin{tabular}{@{}lrrrcl@{}}
+\toprule
+\textbf{Metric} & \textbf{Physical} & \textbf{Simulated} & \textbf{Error} & \textbf{Tolerance} & \textbf{Verdict} \\
+\midrule
+Throughput (req/s) & $1408.65 \pm 20.76$ & $1593.78 \pm 14.45$ & $+13.14\%$ & $\pm10\%$ & Fails \\
+Mean compute time (ms) & $4.23 \pm 0.06$ & $3.76 \pm 0.03$ & $-11.04\%$ & $\pm20\%$ & Passes \\
+P50 latency (ms) & $3.05 \pm 0.23$ & $2.56 \pm 0.28$ & $-16.04\%$ & $\pm20\%$ & Passes \\
+P95 latency (ms) & $9.09 \pm 0.14$ & $9.14 \pm 0.07$ & $+0.48\%$ & $\pm30\%$ & Passes* \\
+P99 latency (ms) & $10.89 \pm 0.78$ & $10.35 \pm 0.06$ & $-4.99\%$ & $\pm30\%$ & Passes* \\
+\bottomrule
+\multicolumn{6}{@{}p{\linewidth}@{}}{\footnotesize *Not independent evidence: the tail is dominated by the Heavy Write kernel, whose cost was calibrated on this machine.}
+\end{tabular}
+\end{table}
+
+The throughput failure and the mean-compute gap have one cause. With one thread busy, a request needs 3.75~ms of CPU; with all cores busy it needs 4.2--4.3~ms, because cores compete for cache and memory bandwidth. SDSim assumes a constant service time, so it is consistently about 11--13\% optimistic under full load.
+
+\subsection{Concurrent users: real hardware vs.\ simulation}
+
+\code{ConcurrentUserCapacityExperiment} runs $N$ closed-loop users. Each user sends a request, waits for the reply, ``thinks'' for 100~ms and repeats. A real 6-thread pool running the real kernels was compared with a simulated 6-core server for $N$ from 25 to 400. Figure~\ref{fig:accuracy} plots the results.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{\diagram{accuracy_chart}}
+\caption{Real hardware vs.\ SDSim for 25--400 closed-loop users (shaded: region where the raw model meets every tolerance)}
+\label{fig:accuracy}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Selected points from the concurrent-user sweep (error = simulated relative to real)}
+\label{tab:users}
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+\textbf{Users} & \textbf{Real X (req/s)} & \textbf{Real R (ms)} & \textbf{Raw X err} & \textbf{Raw R err} & \textbf{Cal.\ X err} & \textbf{Cal.\ R err} \\
+\midrule
+25  & 240.8   & 4.24   & $-0.5\%$  & $-10.4\%$ & $-0.7\%$ & $+1.9\%$ \\
+100 & 954.2   & 4.76   & $+1.0\%$  & $-17.1\%$ & $+0.2\%$ & $-3.2\%$ \\
+125 & 1,184.0 & 5.45   & $+1.0\%$  & $-18.2\%$ & $0.0\%$  & $+1.4\%$ \\
+150 & 1,376.5 & 8.95   & $+3.3\%$  & $\mathbf{-39.0\%}$ & $-1.0\%$ & $+12.9\%$ \\
+175 & 1,412.2 & 23.86  & $\mathbf{+12.7\%}$ & $\mathbf{-58.4\%}$ & $+1.0\%$ & $-4.9\%$ \\
+200 & 1,425.7 & 40.27  & $\mathbf{+11.7\%}$ & $\mathbf{-36.5\%}$ & $-1.2\%$ & $+3.6\%$ \\
+300 & 1,403.7 & 113.16 & $\mathbf{+14.6\%}$ & $\mathbf{-23.5\%}$ & $+1.0\%$ & $-1.4\%$ \\
+400 & 1,406.3 & 184.57 & $\mathbf{+14.0\%}$ & $-19.0\%$ & $-0.1\%$ & $+0.1\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Below saturation (25--125 users)} the raw model passes every tolerance with nothing tuned on this data.
+  \item \textbf{Near and past saturation} the raw model fails: it is 12--15\% optimistic on capacity. Near the knee a small capacity error becomes a large response-time error ($-58\%$ at 175 users).
+  \item \textbf{Calibrated model:} scaling demand by $\times1.137$ (the ratio of measured to modelled service time) brings every metric within $\pm15\%$. Because this factor came from the same sweep, it is reported as an in-sample fit, not a validation.
+  \item \textbf{Maximum users with P95 $\le$ 40~ms:} real 175, raw model 200 (14\% optimistic, fails the capacity rule), calibrated 175.
+  \item \textbf{Little's law} ($X = N/(R+Z)$) holds within 0.4\% at every point on both sides. This verifies the measuring harness and the engine.
+\end{itemize}
+
+\subsection{Load-balancing policy ranking vs.\ real HAProxy}
+
+The most important question for a load-balancer simulator is: \emph{if SDSim says policy A beats policy B, does a real load balancer agree?} This was tested with \code{HeterogeneousRankingValidation} and the script \code{validation/run\_ranking\_validation.sh}.
+
+\begin{table}[H]
+\centering\small
+\caption{Set-up of the HAProxy ranking experiment}
+\label{tab:haproxysetup}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{3.0cm}X@{}}
+\toprule
+Part & Configuration \\
+\midrule
+Backends & 3 real HTTP servers with 1, 1 and 2 worker threads (uneven on purpose), running the real kernels, pinned to separate physical cores \\
+Proxy & HAProxy 3.0.30 (official container), one pinned thread; policies \code{roundrobin}, \code{leastconn}, \code{random(2)} \\
+Load generator & Open-loop Poisson arrivals, pinned to its own cores; latency measured from each request's \emph{scheduled} send time (no coordinated omission) \\
+Simulation & The identical trace (same seed and arrival times) through SDSim's matching algorithms; raw model, nothing fitted \\
+Design & 550 and 700 req/s $\times$ 3 policies $\times$ 10 replications; 6,000 requests per run, first 1,500 discarded as warm-up; policy order shuffled per replication \\
+Statistics & Student-$t$ 95\% intervals per policy; Bonferroni-adjusted pairwise intervals \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{P99 latency, real HAProxy vs.\ SDSim (mean of 10 replications, 95\% intervals)}
+\label{tab:haproxy}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+\textbf{Load} & \textbf{Policy} & \textbf{Real P99 (ms)} & \textbf{SDSim P99 (ms)} & \textbf{Error} \\
+\midrule
+550 req/s & Round Robin       & $65.85 \pm 25.67$ & $20.75 \pm 1.59$ & $-68.5\%$ \\
+          & Least Connections & $26.87 \pm 10.63$ & $15.77 \pm 0.30$ & $-41.3\%$ \\
+          & P2C               & $29.93 \pm 12.24$ & $15.97 \pm 0.28$ & $-46.7\%$ \\
+\midrule
+700 req/s & Round Robin       & $488.78 \pm 241.80$ & $53.52 \pm 7.02$ & $-89.1\%$ \\
+          & Least Connections & $217.20 \pm 171.48$ & $19.35 \pm 0.78$ & $-91.1\%$ \\
+          & P2C               & $91.03 \pm 108.30$  & $20.22 \pm 0.94$ & $-77.8\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Verdict on the ranking claims}
+\label{tab:rankverdict}
+\begin{tabularx}{\linewidth}{@{}X>{\raggedright\arraybackslash}p{6.4cm}@{}}
+\toprule
+\textbf{Claim} & \textbf{Status} \\
+\midrule
+``Round Robin is the worst policy on uneven backends'' & \textbf{Supported}: worst in both systems in every comparison \\
+``Least Connections and P2C perform similarly'' & \textbf{Consistent}: SDSim predicts a gap of at most 1~ms; the real gap is not significant \\
+``SDSim predicts \emph{how much} better one policy is'' & \textbf{Not supported}: the real Round Robin penalty is 7--12$\times$ larger \\
+``SDSim predicts which of LC and P2C wins'' & \textbf{Not supported} \\
+``SDSim predicts absolute P99 behind a real proxy'' & \textbf{Fails}: $-41\%$ to $-91\%$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The ranking by mean P99 matched at 550~req/s (LC $<$ P2C $<$ RR in both) but not at 700~req/s. Of the six pairwise comparisons, two agree. None of the four disagreements points in the opposite direction; in each, SDSim finds a significant difference that the much noisier real system cannot confirm. P2C's traffic split matched the real proxy within 3 percentage points.
+
+\subsection{Verification checks}
+\begin{itemize}
+  \item \textbf{Open-loop saturation sweep} (4 simulated c6i.16xlarge servers, 256 vCPUs): peak goodput was 43,300~req/s, 97.7\% of the analytic ceiling of 44,340~req/s, and \emph{offered = completed + dropped + in flight} held on every row.
+  \item \textbf{Network model:} every inter-region round-trip time in the model is above the physical minimum (great-circle distance through fibre at about 200,000~km/s). For example, Mumbai--Frankfurt is 115~ms in the model against a 69.6~ms minimum (1.65$\times$). The values are plausible but have not been checked against measured data.
+  \item \textbf{``1,000,000 req/s'' benchmark:} the fleet's sustainable capacity is about 62,700~req/s, so this test is a short overload \emph{burst} that drains, not a steady state.
+\end{itemize}
+
+\section{Capacity-Planning Case Studies}
+
+Two worked scenarios in the project documents (\code{USER\_STORY.md} and \code{USER\_STORY\_2.md} / \code{ECOMMERCE\_CASE\_STUDY.md}) show how SDSim is meant to be used. Both run at 18--30\% CPU load, well inside the region where the CPU model is validated, so the differences come from the network model.
+
+\paragraph{Case 1: 50,000-user launch (\code{EnterpriseCapacityPlanner}).} Three designs with the same 256 vCPUs, and therefore the same cost of \$7,942 per month, were compared on a shared trace of 45,000 requests at 14,286~req/s nominal and 20,000~req/s surge. Users were 50\% Asia, 25\% Europe and 25\% America.
+
+\begin{table}[H]
+\centering\small
+\caption{Case 1 scorecard (simulated in 1.4~s)}
+\label{tab:case1}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+\textbf{Architecture} & \textbf{P50} & \textbf{P99 nominal} & \textbf{P99 surge} & \textbf{SLA}$^\dagger$ \\
+\midrule
+A: 4 large servers in Mumbai   & 116.03 ms & 204.23 ms & 204.36 ms & Fail \\
+B: 32 small servers in Mumbai  & 116.05 ms & 204.33 ms & 204.87 ms & Fail \\
+C: 16 servers, Mumbai/Frankfurt/Oregon & 3.73 ms & 11.75 ms & 11.86 ms & Pass \\
+\bottomrule
+\multicolumn{5}{@{}l}{\footnotesize $^\dagger$SLA: P99 $\le$ 60~ms.}
+\end{tabular}
+\end{table}
+
+\paragraph{Case 2: 100,000-shopper flash sale (\code{EcommerceGlobalCapacityPlanner}).} A central US-East deployment reached a P99 of 177.82~ms. Moving servers to the edge but keeping synchronous checkout writes to US-East still gave 179.32~ms, because 15\% of requests carry the cross-region round trip. Only the design with no cross-region trip on the request path met the target (11.68~ms). The project documents state the limits of this result: the database write is added as arithmetic after the simulation, and the asynchronous design is assumed to cost nothing, so Iteration~3 is an upper bound on the benefit, not proof that the design works.
+
+\section{Discussion}
+
+\subsection{What the results mean}
+
+\begin{itemize}
+  \item \textbf{The core engine is trustworthy where it was tested.} Below about 80\% load on a single machine, SDSim's throughput is within 1\% and mean response time within 20\% of real hardware with no tuning. This is in line with the 5--10\% (throughput) and 10--30\% (response time) that Lazowska \emph{et al.} report for queueing-network models.
+  \item \textbf{Comparisons are more reliable than absolute numbers.} SDSim correctly identified Round Robin as the worst policy on uneven backends, and correctly predicted that Least Connections and P2C are close. It badly underestimated the absolute tail latency behind a real proxy. The tool should therefore be used to \emph{rank and rule out} designs, not to promise an exact P99.
+  \item \textbf{Geography dominates at low load.} In both case studies, and in the 200-request benchmark of Section~4.3.2, latency-aware routing and regional placement made the largest difference. A central deployment cannot beat the speed of light in fibre, whatever its hardware.
+\end{itemize}
+
+\subsection{Why the simulation misses}
+
+The investigation found three specific causes, each of which points to a concrete improvement:
+\begin{enumerate}
+  \item \textbf{Service time rises with load.} Measured per-request service time grew by 10\% at 550~req/s and 16\% at 700~req/s, compared with the model's constant 3.75~ms. At 700~req/s this pushed Round Robin's single-worker servers from 88\% (model) to 102\% (real) utilisation, so their queues grew without limit. Re-simulating with the measured service times cut Round Robin's P99 error at 700~req/s from $-89\%$ to $-34\%$.
+  \item \textbf{The machine slowed down for seconds at a time.} In the worst real run, per-request service time rose from about 4.0~ms to 6.1--6.6~ms for several seconds and then recovered, most likely because the 15~W laptop CPU reduced its clock under sustained load. SDSim assumes a constant processing speed, so it cannot produce these congestion episodes, and they dominate the real P99.
+  \item \textbf{Least Connections breaks ties differently.} SDSim picks the first tied server, while HAProxy rotates among tied servers. This explains the traffic split (SDSim sent 34--39\% of traffic to a single-worker server) but only a small part of the latency gap.
+\end{enumerate}
+A further input error was found: the SMT constant for AMD Zen~3 assumes a 35\% gain from hyper-threading, but this machine measured only 1.5\%.
+
+\subsection{Comparison with other simulators}
+
+The literature review in the project found the same pattern in established tools. Simulators that were calibrated against a reference and limited to a stated range reach single-digit errors; for example, SimGrid tracks a real MPI application within 8\% after calibration and DiskSim-style disk models are within about 3--4\%. A contention-free cloud simulator behind a real proxy misses by much more: CloudSim was 61--76\% off for Apache Bench behind HAProxy, which is close to SDSim's 41--91\% in the same kind of test. The main lesson is that accuracy is limited more by the \emph{inputs} (service demand, SMT gain, network round-trip times) than by the discrete-event logic itself. Statistical reporting is a second common weakness: Pawlikowski surveyed 2,246 networking papers and found that about 77\% of the simulation-based ones gave no sign that their results had been statistically analysed. For this reason every validation result above is a mean over 10 replications with a 95\% confidence interval.
+
+\subsection{Limitations of the validation}
+\begin{itemize}
+  \item Everything ran on one laptop. The CPU clock could not be fixed and was not recorded, so the throttling explanation is inferred from service times.
+  \item Networking was loopback only, so no real network, NIC or cross-host effects were measured.
+  \item Ten replications were not enough on the real side, whose run-to-run variation was 10--100$\times$ the simulator's.
+  \item Multi-region behaviour, SMT gains on cloud CPUs and inter-region round-trip times are \emph{assumption-driven scenario analysis}, not validated predictions.
+  \item An earlier end-to-end HTTP experiment (\code{HttpEndToEndValidationExperiment}) was found to compare mismatched workloads. It was withdrawn and replaced by the HAProxy experiment above.
+\end{itemize}
+
+\subsection{Future work}
+\begin{enumerate}
+  \item Model service time that rises with load, calibrate it on some loads and validate it on others.
+  \item Model time-varying processing speed (throttling, noisy neighbours) and repeat the HAProxy test on a machine with a fixed CPU clock and 30 or more replications.
+  \item Make Least Connections rotate among tied servers, as HAProxy does.
+  \item Make the SMT gain a measured, workload-specific input, and take inter-region round-trip times from AWS Network Manager measurements.
+  \item Replicate every experiment (10 or more seeds) and report confidence intervals, including for percentiles.
+\end{enumerate}
+
+\section{Summary of Results}
+
+\begin{itemize}
+  \item The discrete-event engine, the ten routing strategies, the JavaFX studio and the SQLite persistence layer all work together. All 807 automated checks pass (43 + 695 + 69).
+  \item \textbf{Accuracy:} against real hardware below about 80\% load, throughput is within $\pm1\%$ and mean response time within $\pm20\%$ with no tuning. Near saturation, the raw model is 12--15\% optimistic on capacity. Behind a real HAProxy, SDSim reproduces the coarse policy ranking (Round Robin worst) but underestimates absolute P99 by 41--91\%.
+  \item Routing policy and placement matter even on identical hardware. Geo-Proximity lowered average latency by 22\% compared with Round Robin in the 200-request benchmark. In the 50,000-user case study, a geo-distributed fleet cut P99 from 204~ms to 11.75~ms at the same cost.
+  \item Invalid input is handled at every layer: GUI forms, the topology validator, the configuration parser and database transactions.
+  \item SDSim is best used to compare and rule out designs early. Absolute latency figures, multi-region results and cloud-hardware figures should be confirmed with a real load test before deployment.
+\end{itemize}
+
+%% =====================================================================
+%%  REFERENCES
+%% =====================================================================
+\chapter*{References}
+\addcontentsline{toc}{chapter}{References}
+\markboth{References}{References}
+
+\begin{enumerate}[label={[\arabic*]}, leftmargin=2.2em, itemsep=4pt]
+  \item H.~Schildt, \emph{Java: The Complete Reference}, 12th ed. New York: McGraw-Hill, 2021.
+  \item J.~Bloch, \emph{Effective Java}, 3rd ed. Boston: Addison-Wesley, 2018.
+  \item B.~Goetz, T.~Peierls, J.~Bloch, J.~Bowbeer, D.~Holmes and D.~Lea, \emph{Java Concurrency in Practice}. Addison-Wesley, 2006.
+  \item E.~Gamma, R.~Helm, R.~Johnson and J.~Vlissides, \emph{Design Patterns: Elements of Reusable Object-Oriented Software}. Addison-Wesley, 1994.
+  \item J.~Banks, J.~S.~Carson, B.~L.~Nelson and D.~M.~Nicol, \emph{Discrete-Event System Simulation}, 5th ed. Pearson, 2010.
+  \item A.~M.~Law, \emph{Simulation Modeling and Analysis}, 5th ed. McGraw-Hill, 2015.
+  \item M.~Mitzenmacher, ``The power of two choices in randomized load balancing,'' \emph{IEEE Transactions on Parallel and Distributed Systems}, vol.~12, no.~10, pp.~1094--1104, 2001.
+  \item J.~Dean and L.~A.~Barroso, ``The tail at scale,'' \emph{Communications of the ACM}, vol.~56, no.~2, pp.~74--80, 2013.
+  \item Oracle, ``Java Platform, Standard Edition API Specification (\code{java.util}, \code{java.util.concurrent}, \code{java.sql}).'' [Online]. Available: \url{https://docs.oracle.com/en/java/javase/}
+  \item Oracle, ``The Java Tutorials -- JDBC Database Access.'' [Online]. Available: \url{https://docs.oracle.com/javase/tutorial/jdbc/}
+  \item OpenJFX, ``JavaFX 21 Documentation and API.'' [Online]. Available: \url{https://openjfx.io/}
+  \item SQLite Consortium, ``SQLite Documentation -- Foreign Key Support and Transactions.'' [Online]. Available: \url{https://www.sqlite.org/docs.html}
+  \item Xerial, ``sqlite-jdbc: SQLite JDBC Driver.'' [Online]. Available: \url{https://github.com/xerial/sqlite-jdbc}
+  \item HAProxy Technologies, ``HAProxy 3.0 Configuration Manual -- Load-Balancing Algorithms.'' [Online]. Available: \url{https://docs.haproxy.org/}
+  \item Twitter/Finagle, ``Finagle Load Balancers: Power of Two Choices with Peak EWMA.'' [Online]. Available: \url{https://twitter.github.io/finagle/guide/Clients.html}
+  \item Amazon Web Services, ``Amazon EC2 Instance Types (C6i, M6i, R6i).'' [Online]. Available: \url{https://aws.amazon.com/ec2/instance-types/}
+  \item OpenJDK, ``JMH -- Java Microbenchmark Harness.'' [Online]. Available: \url{https://github.com/openjdk/jmh}
+  \item E.~D.~Lazowska, J.~Zahorjan, G.~S.~Graham and K.~C.~Sevcik, \emph{Quantitative System Performance: Computer System Analysis Using Queueing Network Models}. Prentice-Hall, 1984.
+  \item R.~G.~Sargent, ``Verification and validation of simulation models,'' in \emph{Proc. Winter Simulation Conference}, 2005, pp.~130--143.
+  \item A.~M.~Law, ``How to build valid and credible simulation models,'' in \emph{Proc. Winter Simulation Conference}, 2019.
+  \item B.~Schroeder, A.~Wierman and M.~Harchol-Balter, ``Open versus closed: a cautionary tale,'' in \emph{Proc. USENIX NSDI}, 2006.
+  \item Y.~Zhang, Y.~Gan and C.~Delimitrou, ``uqSim: Scalable and accurate simulation for interactive microservices,'' arXiv:1911.02122, 2019.
+  \item D.~Alshammari, ``Evaluation of cloud computing modelling tools: simulators and predictive models,'' Ph.D.\ thesis, University of Glasgow, 2018.
+  \item H.~Casanova, A.~Giersch, A.~Legrand, M.~Quinson and F.~Suter, ``Versatile, scalable, and accurate simulation of distributed applications and platforms,'' \emph{J. Parallel and Distributed Computing}, vol.~74, no.~10, 2014.
+  \item K.~Pawlikowski, ``Do not trust all simulation studies of telecommunication networks?'' Invited talk, \emph{International Conference on Information Networking (ICOIN 2003)}, Jeju Island, Korea, Feb.~2003. [Online]. Available: \url{https://akaroa.canterbury.ac.nz/pdf/Pa2003.pdf}
+  \item SDSim project documents: \code{SIMULATION\_ACCURACY.md}, \code{reports/Simulator validation practices.md}, \code{USER\_STORY.md}, \code{USER\_STORY\_2.md}, \code{ECOMMERCE\_CASE\_STUDY.md}.
+\end{enumerate}
+
+\end{document}

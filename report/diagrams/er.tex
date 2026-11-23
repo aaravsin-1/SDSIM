@@ -1,0 +1,122 @@
+% ER diagram for the SQLite schema (sdsim.db)
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  tbl/.style={draw=black!80, rectangle split, rectangle split parts=2, fill=white,
+              rectangle split part fill={#1!25,white}, text width=4.4cm, align=left,
+              inner sep=3pt, line width=0.7pt, anchor=north},
+  rel/.style={line width=0.7pt},
+  card/.style={font=\sffamily\scriptsize\bfseries, inner sep=1.5pt},
+]
+\newcommand{\pk}[2]{\textbf{\underline{#1}} \hfill #2 \textcolor{orange!80!black}{\textbf{PK}}}
+\newcommand{\fk}[2]{\textit{#1} \hfill #2 \textcolor{blue!70!black}{\textbf{FK}}}
+\newcommand{\rf}[2]{\textit{#1} \hfill #2 \textcolor{blue!70!black}{\textbf{REF}}}
+\newcommand{\col}[2]{#1 \hfill #2}
+
+\node[tbl=orange] (runs) at (0,0) {
+  \centering\textbf{benchmark\_runs}
+  \nodepart{second}
+  \pk{id}{TEXT}\\
+  \col{timestamp}{INTEGER}\\
+  \col{algorithm\_name}{TEXT}\\
+  \col{total\_requests}{INTEGER}\\
+  \col{completed\_requests}{INTEGER}\\
+  \col{dropped\_requests}{INTEGER}\\
+  \col{throughput\_rps}{REAL}\\
+  \col{p50\_latency\_ms}{REAL}\\
+  \col{p90\_latency\_ms}{REAL}\\
+  \col{p99\_latency\_ms}{REAL}\\
+  \col{avg\_cpu\_util}{REAL}
+};
+
+\node[tbl=orange] (logs) at (8.0,0) {
+  \centering\textbf{request\_logs}
+  \nodepart{second}
+  \pk{id}{INTEGER (auto)}\\
+  \fk{run\_id}{TEXT}\\
+  \col{request\_id}{TEXT}\\
+  \col{server\_id}{TEXT}\\
+  \col{latency\_ms}{REAL}\\
+  \col{status}{TEXT}\\
+  \col{bytes\_transferred}{INTEGER}
+};
+
+\node[tbl=blue] (servers) at (0,-5.6) {
+  \centering\textbf{servers}
+  \nodepart{second}
+  \pk{id}{TEXT}\\
+  \col{name}{TEXT}\\
+  \col{region}{TEXT}\\
+  \col{latitude, longitude}{REAL}\\
+  \col{cpu\_cores}{INTEGER}\\
+  \col{ram\_gb}{REAL}\\
+  \col{status}{TEXT}\\
+  \col{clock\_speed\_mhz}{REAL}\\
+  \col{queue\_limit}{INTEGER}
+};
+
+\node[tbl=green] (nodes) at (8.0,-4.3) {
+  \centering\textbf{topology\_nodes}
+  \nodepart{second}
+  \pk{id}{TEXT}\\
+  \col{name, type}{TEXT}\\
+  \col{x, y}{REAL}\\
+  \col{region}{TEXT}\\
+  \col{cpu\_cores}{INTEGER}\\
+  \col{clock\_speed\_mhz}{REAL}\\
+  \col{ram\_gb}{REAL}\\
+  \col{queue\_limit}{INTEGER}\\
+  \col{status}{TEXT}\\
+  \col{ip\_address}{TEXT}\\
+  \col{port}{INTEGER}\\
+  \col{request\_complexity}{REAL}
+};
+
+\node[tbl=green] (links) at (15.6,-4.3) {
+  \centering\textbf{topology\_links}
+  \nodepart{second}
+  \pk{id}{INTEGER (auto)}\\
+  \rf{source\_id}{TEXT}\\
+  \rf{target\_id}{TEXT}\\
+  \col{bandwidth\_gbps}{REAL}\\
+  \col{latency\_ms}{REAL}\\
+  \col{is\_up}{INTEGER}\\
+  \col{packets\_routed}{INTEGER}
+};
+
+\node[tbl=gray] (cfg) at (15.6,0) {
+  \centering\textbf{app\_config}
+  \nodepart{second}
+  \pk{config\_key}{TEXT}\\
+  \col{config\_value}{TEXT}
+};
+
+% benchmark_runs 1 --- N request_logs (real FK, ON DELETE CASCADE)
+\draw[rel] ($(runs.north east)+(0,-1.2)$) -- node[above, font=\sffamily\scriptsize]{contains} node[below, font=\sffamily\scriptsize\itshape]{ON DELETE CASCADE} ($(logs.north west)+(0,-1.2)$);
+\node[card, anchor=south west] at ($(runs.north east)+(0.05,-1.2)$) {1};
+\node[card, anchor=south east] at ($(logs.north west)+(-0.05,-1.2)$) {N};
+% crow's foot
+\draw[rel] ($(logs.north west)+(-0.25,-1.2)$) -- ($(logs.north west)+(0,-1.05)$);
+\draw[rel] ($(logs.north west)+(-0.25,-1.2)$) -- ($(logs.north west)+(0,-1.35)$);
+
+% topology_nodes 1 --- N topology_links (source and target)
+\draw[rel, dashed] ($(nodes.north east)+(0,-1.0)$) -- node[above, font=\sffamily\scriptsize]{source of} ($(links.north west)+(0,-1.0)$);
+\draw[rel, dashed] ($(nodes.north east)+(0,-1.8)$) -- node[below, font=\sffamily\scriptsize]{target of} ($(links.north west)+(0,-1.8)$);
+\foreach \y in {-1.0,-1.8} {
+  \node[card, anchor=south west] at ($(nodes.north east)+(0.05,\y)$) {1};
+  \node[card, anchor=south east] at ($(links.north west)+(-0.05,\y)$) {N};
+  \draw[rel] ($(links.north west)+(-0.25,\y)$) -- ($(links.north west)+(0,\y+0.15)$);
+  \draw[rel] ($(links.north west)+(-0.25,\y)$) -- ($(links.north west)+(0,\y-0.15)$);
+}
+
+% servers <-> topology_nodes (kept in sync by TopologyDAO)
+\draw[rel, dashed] (servers.east |- 0,-6.6) -- node[above, font=\sffamily\scriptsize, align=center]{synchronised by\\\texttt{TopologyDAO}} (nodes.west |- 0,-6.6);
+\node[card, anchor=south west] at (servers.east |- 0,-6.6) {1};
+\node[card, anchor=south east] at (nodes.west |- 0,-6.6) {0..1};
+
+% legend
+\node[draw=black!50, rounded corners=2pt, align=left, anchor=north west, font=\sffamily\scriptsize, fill=gray!5] at (13.2,-8.3) {
+  \textcolor{orange!80!black}{\textbf{PK}} primary key \quad \textcolor{blue!70!black}{\textbf{FK}} declared foreign key\\
+  \textcolor{blue!70!black}{\textbf{REF}} logical reference (checked in code)\\
+  solid line: enforced by SQLite\\
+  dashed line: maintained by the DAO code};
+\end{tikzpicture}

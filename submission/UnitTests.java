@@ -5,7 +5,7 @@ import submission.db.*;
 import submission.gui.TopologyNode;
 
 /**
- * Built-in Unit Test Suite for JPLB (Java Parallel Load Balancer).
+ * Built-in Unit Test Suite for SDSim (Server Dynamics Simulator).
  * Fulfills todo.txt and notes.txt by providing standalone automated verification
  * of all simulator subsystems without requiring external JUnit dependencies.
  */
@@ -20,7 +20,7 @@ public class UnitTests {
     }
 
     /**
-     * Runs the suite against a throwaway SQLite database so the user's jplb.db
+     * Runs the suite against a throwaway SQLite database so the user's sdsim.db
      * (saved topology, fleet and benchmark history) is never cleared or overwritten.
      */
     public static boolean runAll() {
@@ -37,7 +37,7 @@ public class UnitTests {
         testsPassed = 0;
 
         System.out.println("==========================================================================================");
-        System.out.println(" RUNNING JPLB AUTOMATED TEST SUITE");
+        System.out.println(" RUNNING SDSim AUTOMATED TEST SUITE");
         System.out.println("==========================================================================================");
 
         testGeoDistanceAndLatency();
@@ -208,7 +208,7 @@ public class UnitTests {
 
     private static void testJsonConfigParser() {
         String sampleJson = """
-            // JPLB Config
+            // SDSim Config
             {
                 "simulationName": "Test Cluster",
                 "algorithm": "Round Robin",

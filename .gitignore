@@ -8,3 +8,6 @@ src/
 # JMH annotation-processor output (regenerated on compile)
 jmh_generated/
 submission/benchmarks/submission/
+
+# LaTeX build logs for the project report
+report/*.log

@@ -21,21 +21,26 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Real HTTP Service & Load Balancer End-to-End Validation Experiment.
  *
- * Validates the JPLB Discrete Event Simulation (DES) engine against a genuine, running HTTP service
+ * Validates the SDSim Discrete Event Simulation (DES) engine against a genuine, running HTTP service
  * driven by concurrent HTTP clients over real TCP loopback sockets.
  *
  * Two experimental validation stages:
- *  - Stage 1: Single-Node Real HTTP Server vs. Single-Node JPLB Simulation
+ *  - Stage 1: Single-Node Real HTTP Server vs. Single-Node SDSim Simulation
  *      Spins up a real HttpServer on port 18081. Serves catalog search (Fast Read),
  *      cart update (Standard CRUD), and order checkout (Heavy Write) using EnterpriseKernels.
  *      Drives real concurrent HTTP requests using java.net.http.HttpClient.
- *      Compares physical HTTP socket latency & throughput against JPLB simulated predictions.
+ *      Compares physical HTTP socket latency & throughput against SDSim simulated predictions.
  *
  *  - Stage 2: Multi-Node Real HTTP Cluster behind a Real Reverse Proxy Load Balancer
  *      Spins up 3 real backend HttpServers on ports 18081, 18082, 18083.
  *      Spins up a real HTTP Reverse Proxy / Load Balancer on port 18080 implementing
  *      dynamic Least Connections and Round Robin routing over real TCP connections.
- *      Compares real HTTP cluster latency and load distributions against JPLB predictions.
+ *      Compares real HTTP cluster latency and load distributions against SDSim predictions.
+ *
+ * Limitation: the real side is a closed loop with fixed client concurrency, while the paired simulation uses
+ * fixed 1 ms arrivals, so the two do not run the same workload and the comparison is not a validation.
+ * It also uses identical backends and a custom Java proxy. The valid comparison against real HAProxy on
+ * heterogeneous backends is HeterogeneousRankingValidation (validation/run_ranking_validation.sh).
  *
  * Run with: java -cp "bin:lib/*:lib/javafx/*" submission.examples.HttpEndToEndValidationExperiment
  */
@@ -47,7 +52,7 @@ public class HttpEndToEndValidationExperiment {
 
     public static void main(String[] args) throws Exception {
         System.out.println("====================================================================================================================");
-        System.out.println(" END-TO-END VALIDATION: REAL HTTP SERVICE & REVERSE PROXY vs. JPLB SIMULATION ENGINE");
+        System.out.println(" END-TO-END VALIDATION: REAL HTTP SERVICE & REVERSE PROXY vs. SDSim SIMULATION ENGINE");
         System.out.println(" Automated Verification across Real Loopback TCP Sockets, HTTP/1.1 Handlers, and Kernel Execution");
         System.out.println("====================================================================================================================\n");
 
@@ -59,7 +64,7 @@ public class HttpEndToEndValidationExperiment {
         // ------------------------------------------------------------------------------------------------
         System.out.println("--------------------------------------------------------------------------------------------------------------------");
         System.out.println(" [STAGE 1] SINGLE-NODE REAL HTTP SERVICE VALIDATION");
-        System.out.println(" Testing Real com.sun.net.httpserver.HttpServer on port " + BASE_BACKEND_PORT + " vs. 1-Node JPLB DES Simulation");
+        System.out.println(" Testing Real com.sun.net.httpserver.HttpServer on port " + BASE_BACKEND_PORT + " vs. 1-Node SDSim DES Simulation");
         System.out.println("--------------------------------------------------------------------------------------------------------------------");
 
         int singleNodeWorkers = 4;
@@ -81,8 +86,8 @@ public class HttpEndToEndValidationExperiment {
                 realSingleNodeResult.completedRequests, realSingleNodeResult.throughputRps,
                 realSingleNodeResult.meanLatencyMs, realSingleNodeResult.p99LatencyMs);
 
-        // Run paired JPLB discrete event simulation
-        System.out.println("  Running paired JPLB Discrete Event Simulation with identical request trace...");
+        // Run paired SDSim discrete event simulation
+        System.out.println("  Running paired SDSim Discrete Event Simulation with identical request trace...");
         SimulationStats simSingleNodeStats = runPairedSingleNodeSimulation(realSingleNodeResult.requestSpecs, singleNodeWorkers);
 
         printComparisonTable("Stage 1: Single Node (4 Worker Threads)", realSingleNodeResult, simSingleNodeStats);
@@ -129,7 +134,7 @@ public class HttpEndToEndValidationExperiment {
             b.resetCounter();
         }
 
-        // Run paired JPLB simulation for Least Connections
+        // Run paired SDSim simulation for Least Connections
         SimulationStats simClusterLeastConn = runPairedClusterSimulation(
                 realClusterLeastConn.requestSpecs, clusterNodeCount, workersPerBackend, new LeastConnectionsAlgorithm());
 
@@ -163,18 +168,17 @@ public class HttpEndToEndValidationExperiment {
         System.out.println("\n====================================================================================================================");
         System.out.println(" SCIENTIFIC METHODOLOGICAL SUMMARY: REAL HTTP vs. DISCRETE-EVENT SIMULATION");
         System.out.println("====================================================================================================================");
-        System.out.println("  1. Physical TCP Loopback & Protocol Overhead:");
-        System.out.println("     - Real HTTP execution includes TCP 3-way handshake on socket connection, HTTP/1.1 header formatting,");
-        System.out.println("       request line serialization, and server-side socket buffer reads.");
-        System.out.println("     - On localhost loopback, this adds ~0.25 to 0.65 ms of latency baseline per request compared to pure compute.");
-        System.out.println("  2. Queueing Physics Congruence:");
-        System.out.printf("     - Single-Node Throughput matched within %.2f%% error.%n",
-                computeRelativeError(realSingleNodeResult.throughputRps, simSingleNodeStats.throughputReqPerSec));
-        System.out.printf("     - Cluster Throughput (LeastConn) matched within %.2f%% error.%n",
-                computeRelativeError(realClusterLeastConn.throughputRps, simClusterLeastConn.throughputReqPerSec));
-        System.out.println("  3. Load Balancer Real-World Routing Accuracy:");
-        System.out.println("     - Dynamic Least Connections distributed load evenly across all 3 real HTTP backends with zero queue drops,");
-        System.out.println("       confirming that JPLB's LeastConnectionsAlgorithm accurately reflects real reverse proxy dispatch physics.");
+        System.out.println("  LIMITATIONS: this experiment is a connectivity demonstration, not a validation.");
+        System.out.println("  1. Workloads differ: the real side is a closed loop (fixed client concurrency, no think time), while the");
+        System.out.println("     simulation uses fixed arrivals every 1 ms. The simulated throughput is therefore that arrival rate, not a");
+        System.out.println("     model prediction, so the throughput errors above are not evidence of accuracy.");
+        System.out.printf("  2. Real latency is dominated by closed-loop queueing (Little's law: R = N / X = %d / %.1f req/s = %.1f ms),%n",
+                clusterClients, realClusterLeastConn.throughputRps, clusterClients / realClusterLeastConn.throughputRps * 1000.0);
+        System.out.println("     and the load generator, proxy and backends share the same CPUs. It is not a per-request protocol cost.");
+        System.out.println("  3. Identical backends make Least Connections and Round Robin tie in reality, so this cannot test ranking,");
+        System.out.println("     and the proxy is a custom Java implementation rather than a production load balancer.");
+        System.out.println("  For a valid comparison against real HAProxy on heterogeneous backends, run validation/run_ranking_validation.sh");
+        System.out.println("  (see SIMULATION_ACCURACY.md, Section 5).");
         System.out.println("====================================================================================================================\n");
     }
 
@@ -193,13 +197,13 @@ public class HttpEndToEndValidationExperiment {
         System.out.printf("  COMPARATIVE VALIDATION MATRIX: %s%n", scenarioName);
         System.out.println("  ------------------------------------------------------------------------------------------------------------------");
         System.out.printf("  %-22s | %-18s | %-18s | %-12s | %s%n",
-                "Performance Metric", "Real HTTP Service", "JPLB DES Simulation", "Rel Error", "Validation Status");
+                "Performance Metric", "Real HTTP Service", "SDSim DES Simulation", "Rel Error", "Validation Status");
         System.out.println("  ------------------------------------------------------------------------------------------------------------------");
-        printRow("Throughput (req/s)", String.format("%,.1f r/s", real.throughputRps), String.format("%,.1f r/s", sim.throughputReqPerSec), tputErr, 15.0);
+        printRow("Throughput (req/s)", String.format("%,.1f r/s", real.throughputRps), String.format("%,.1f r/s", sim.throughputReqPerSec), tputErr, 10.0);
         printRow("Mean Response Time", String.format("%.2f ms", real.meanLatencyMs), String.format("%.2f ms", sim.avgTotalLatency * 1000.0), meanErr, 20.0);
         printRow("P50 Median Latency", String.format("%.2f ms", real.p50LatencyMs), String.format("%.2f ms", sim.p50Latency * 1000.0), p50Err, 20.0);
-        printRow("P90 Latency", String.format("%.2f ms", real.p90LatencyMs), String.format("%.2f ms", sim.p90Latency * 1000.0), p90Err, 25.0);
-        printRow("P99 Tail Latency", String.format("%.2f ms", real.p99LatencyMs), String.format("%.2f ms", sim.p99Latency * 1000.0), p99Err, 25.0);
+        printRow("P90 Latency", String.format("%.2f ms", real.p90LatencyMs), String.format("%.2f ms", sim.p90Latency * 1000.0), p90Err, 30.0);
+        printRow("P99 Tail Latency", String.format("%.2f ms", real.p99LatencyMs), String.format("%.2f ms", sim.p99Latency * 1000.0), p99Err, 30.0);
         System.out.println("  ------------------------------------------------------------------------------------------------------------------");
     }
 
@@ -482,7 +486,7 @@ public class HttpEndToEndValidationExperiment {
     }
 
     // ====================================================================================
-    // PAIRED JPLB DISCRETE EVENT SIMULATIONS
+    // PAIRED SDSim DISCRETE EVENT SIMULATIONS
     // ====================================================================================
 
     private static SimulationStats runPairedSingleNodeSimulation(List<RequestSpec> specs, int workerThreads) {

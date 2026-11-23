@@ -1,4 +1,4 @@
-# JPLB Testing & Custom Experimentation Guide
+# SDSim Testing & Custom Experimentation Guide
 
 A practical, step-by-step handbook for engineers, researchers, and students to build custom cluster topologies, generate synthetic workloads, implement new load balancing algorithms, and run rigorous multi-regime benchmarks.
 
@@ -21,7 +21,7 @@ A practical, step-by-step handbook for engineers, researchers, and students to b
 
 To keep your workspace 100% clean of `.class` files, always compile with `-d bin`.
 
-### Launch the Scientific Desktop Studio (GNS3 Topology & JPLB Appliance GUI)
+### Launch the Scientific Desktop Studio (GNS3 Topology & SDSim Appliance GUI)
 ```bash
 ./run_gui.sh
 ```

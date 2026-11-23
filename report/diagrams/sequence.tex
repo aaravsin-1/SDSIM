@@ -1,0 +1,101 @@
+% Sequence diagram: one batch simulation started from the GUI
+% Wider gaps where long labels sit; every message has its own 0.7 cm row.
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  head/.style={draw=black!80, fill=gray!12, minimum width=2.1cm, minimum height=0.95cm,
+               align=center, line width=0.6pt, inner sep=2pt, font=\sffamily\scriptsize},
+  msg/.style={-{Stealth[length=2.2mm]}, line width=0.6pt},
+  ret/.style={-{Stealth[length=2.2mm]}, dashed, line width=0.5pt, draw=black!75},
+  lab/.style={above, fill=white, inner sep=1pt, outer sep=1pt, font=\sffamily\footnotesize},
+  labw/.style={lab, anchor=south west},
+  labe/.style={lab, anchor=south east},
+  act/.style={draw=black!70, fill=gray!25, line width=0.5pt},
+  life/.style={dashed, draw=black!40},
+  frame/.style={line width=0.6pt, draw=black!70},
+  guard/.style={font=\sffamily\footnotesize\itshape, anchor=west, fill=white, inner sep=1pt},
+]
+% lifeline x positions
+\def\xU{0}    \def\xS{2.9}   \def\xQ{5.15} \def\xL{7.4}
+\def\xA{10.3} \def\xV{12.75} \def\xD{15.25}
+\def\bw{0.09} % half width of an activation bar
+
+% ---- heads and lifelines ----
+\node[head] at (\xU,0) {User /\\Topology Studio};
+\node[head] at (\xS,0) {\texttt{Simulation}};
+\node[head] at (\xQ,0) {Event queue\\\texttt{PriorityQueue}};
+\node[head] at (\xL,0) {\texttt{LoadBalancer}};
+\node[head] at (\xA,0) {\texttt{LoadBalancing-}\\\texttt{Algorithm}};
+\node[head] at (\xV,0) {\texttt{Server}\\(CPU, RAM)};
+\node[head] at (\xD,0) {\texttt{BenchmarkRunDAO}\\$\to$ SQLite};
+\foreach \x in {\xU,\xS,\xQ,\xL,\xA,\xV,\xD} \draw[life] (\x,-0.5) -- (\x,-20.55);
+
+% ---- frames (drawn first so arrows sit on top) ----
+\newcommand{\frametag}[3]{% x, y, text
+  \node[font=\sffamily\footnotesize\bfseries, anchor=north west, inner sep=2.5pt] (ft) at (#1,#2) {#3};
+  \draw[frame, fill=white] (#1,#2) -- (ft.north east) -- ([yshift=4pt]ft.south east) -- ([xshift=-4pt]ft.south east) -- (ft.south west) -- cycle;
+  \node[font=\sffamily\footnotesize\bfseries, anchor=north west, inner sep=2.5pt] at (#1,#2) {#3};}
+\draw[frame] (1.9,-2.5) rectangle (13.6,-16.4);
+\frametag{1.9}{-2.5}{loop}
+\node[guard] at (3.15,-2.78) {[event queue not empty]};
+\draw[frame, draw=black!60] (2.1,-4.6) rectangle (13.4,-16.1);
+\frametag{2.1}{-4.6}{alt}
+\node[guard] at (3.15,-4.88) {[ARRIVAL]};
+\draw[dashed, draw=black!60] (2.1,-9.75) -- (13.4,-9.75);
+\node[guard] at (3.15,-10.03) {[DISPATCH]};
+\draw[dashed, draw=black!60] (2.1,-12.45) -- (13.4,-12.45);
+\node[guard] at (3.15,-12.73) {[COMPLETION]};
+\draw[dashed, draw=black!60] (2.1,-14.45) -- (13.4,-14.45);
+\node[guard] at (3.15,-14.73) {[TIMEOUT]};
+
+% ---- activation bars ----
+\draw[act] (\xS-\bw,-1.2) rectangle (\xS+\bw,-17.65);
+\draw[act] (\xL-\bw,-5.4) rectangle (\xL+\bw,-8.5);
+\draw[act] (\xA-\bw,-6.4) rectangle (\xA+\bw,-7.1);
+\draw[act] (\xV-\bw,-7.8) rectangle (\xV+\bw,-8.1);
+\draw[act] (\xV-\bw,-10.55) rectangle (\xV+\bw,-11.25);
+\draw[act] (\xV-\bw,-13.25) rectangle (\xV+\bw,-13.55);
+\draw[act] (\xA-\bw,-13.95) rectangle (\xA+\bw,-14.25);
+\draw[act] (\xD-\bw,-18.25) rectangle (\xD+\bw,-18.95);
+
+% ---- start ----
+\draw[msg] (\xU,-1.2) -- node[lab]{run()} (\xS-\bw,-1.2);
+\draw[msg] (\xS+\bw,-1.9) -- (\xQ,-1.9); \node[labw] at (\xS+\bw+0.05,-1.9) {add ARRIVAL events (initial)};
+
+% ---- loop body ----
+\draw[msg] (\xS+\bw,-3.4) -- node[lab]{poll()} (\xQ,-3.4);
+\draw[ret] (\xQ,-4.1) -- node[lab]{earliest Event} (\xS+\bw,-4.1);
+
+% [ARRIVAL]
+\draw[msg] (\xS+\bw,-5.4) -- node[lab]{route(request, now)} (\xL-\bw,-5.4);
+\draw[msg] (\xL+\bw,-6.4) -- node[lab, align=center]{selectServer(request,\\servers, now)} (\xA-\bw,-6.4);
+\draw[ret] (\xA-\bw,-7.1) -- node[lab]{chosen Server} (\xL+\bw,-7.1);
+\draw[msg] (\xL+\bw,-7.8) -- node[lab]{canAccept(request)} (\xV-\bw,-7.8);
+\draw[ret] (\xV-\bw,-8.1) -- (\xL+\bw,-8.1);
+\node[lab, below, font=\sffamily\scriptsize] at ($(\xL,-8.1)!0.5!(\xV,-8.1)$) {true / false};
+\draw[ret] (\xL-\bw,-8.5) -- node[lab]{server (+ one-way delay)} (\xS+\bw,-8.5);
+\draw[msg] (\xS+\bw,-9.2) -- (\xQ,-9.2); \node[labw] at (\xS+\bw+0.05,-9.2) {add DISPATCH};
+
+% [DISPATCH]
+\draw[msg] (\xS+\bw,-10.55) -- (\xV-\bw,-10.55);
+\node[labe] at (\xV-\bw-0.05,-10.55) {acquireCore(), allocate RAM, calculateDuration()};
+\draw[ret] (\xV-\bw,-11.25) -- (\xS+\bw,-11.25);
+\node[labe] at (\xV-\bw-0.05,-11.25) {service duration (or enqueue / drop)};
+\draw[msg] (\xS+\bw,-11.95) -- (\xQ,-11.95); \node[labw] at (\xS+\bw+0.05,-11.95) {add COMPLETION};
+
+% [COMPLETION]
+\draw[msg] (\xS+\bw,-13.25) -- (\xV-\bw,-13.25);
+\node[labe] at (\xV-\bw-0.05,-13.25) {releaseCore(), free RAM, drain backlog};
+\draw[msg] (\xS+\bw,-13.95) -- (\xA-\bw,-13.95);
+\node[labe] at (\xA-\bw-0.05,-13.95) {onRequestCompleted(request, server, t, latency)};
+
+% [TIMEOUT] self-message
+\draw[msg] (\xS+\bw,-15.25) -- ++(0.55,0) -- ++(0,-0.4) -- (\xS+\bw,-15.65);
+\node[anchor=west, fill=white, inner sep=1pt] at (\xS+0.75,-15.45) {mark DROPPED\_TIMEOUT, schedule retry if allowed};
+
+% ---- results and persistence ----
+\draw[ret] (\xS-\bw,-17.35) -- node[lab, align=center]{SimulationStats\\[-1pt]{\scriptsize(P50/P90/P99, drops)}} (\xU,-17.35);
+\draw[msg] (\xU,-18.25) -- node[lab, pos=0.5]{saveRunWithLogsTransaction(run, logs)} (\xD-\bw,-18.25);
+\draw[ret] (\xD-\bw,-18.95) -- node[lab, pos=0.5]{commit() \quad (rollback() on error)} (\xU,-18.95);
+\draw[msg] (\xU,-19.65) -- ++(0.55,0) -- ++(0,-0.4) -- (\xU,-20.05);
+\node[anchor=west, fill=white, inner sep=1pt] at (0.75,-19.85) {update charts \& tables};
+\end{tikzpicture}

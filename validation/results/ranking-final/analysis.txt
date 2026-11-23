@@ -1,0 +1,55 @@
+====================================================================================================================
+ RANKING VALIDATION: JPLB vs. REAL HAProxy ON HETEROGENEOUS BACKENDS
+====================================================================================================================
+ Backends: [1, 1, 2] worker threads (one pinned physical core each) | Proxy: HAProxy (roundrobin / leastconn / random(2))
+ Workload: open-loop Poisson, 50/30/20 Read/CRUD/Write kernels | first 1500 requests of each run excluded
+ Simulation: raw model (reference demand, not calibrated to these runs), identical trace per replication
+ Intervals: Student-t 95% across replications; pairwise differences Bonferroni-adjusted (3 comparisons, 98.33%)
+
+--- Offered load 550 req/s (10 replications) | measured mean kernel service time 4.12 ms (model 3.75 ms) ---
+  Policy      | Real P99 (ms)       Sim P99 (ms)        P99 err  | Real mean (ms)      Sim mean (ms)       Mean err
+  roundrobin  |    65.85 ±  25.67    20.75 ±   1.59   -68.5% |    10.00 ±   1.85     5.60 ±   0.18   -44.0%
+  leastconn   |    26.87 ±  10.63    15.77 ±   0.30   -41.3% |     6.39 ±   0.65     4.90 ±   0.09   -23.3%
+  p2c         |    29.93 ±  12.24    15.97 ±   0.28   -46.7% |     6.92 ±   0.91     4.93 ±   0.09   -28.8%
+  Diagnostic, demand calibrated to measured per-type service (2.06 / 4.57 / 8.50 ms; in-sample, not scored):
+    roundrobin  calibrated sim P99    25.26 ±   1.77 ms (-61.6% vs real)
+    leastconn   calibrated sim P99    16.94 ±   0.38 ms (-36.9% vs real)
+    p2c         calibrated sim P99    17.32 ±   0.62 ms (-42.1% vs real)
+    Calibrated ranking: leastconn < p2c < roundrobin
+  leastconn*  |                        14.70 ±   0.50   -45.3%   (diagnostic only: HAProxy-style rotating tie-break, not scored)
+  Load generator: worst per-run P99 send lag after warm-up = 0.24 ms (included in measured latency)
+  Traffic share per backend (real vs sim, mean over replications):
+    roundrobin   b1(1w): real  33.3% / sim  33.3%  b2(1w): real  33.3% / sim  33.3%  b3(2w): real  33.3% / sim  33.3%
+    leastconn    b1(1w): real  31.3% / sim  38.6%  b2(1w): real  31.4% / sim  32.9%  b3(2w): real  37.3% / sim  28.5%
+    p2c          b1(1w): real  32.2% / sim  31.6%  b2(1w): real  29.7% / sim  31.8%  b3(2w): real  38.2% / sim  36.7%
+  Ranking by mean P99 (best first): real = leastconn < p2c < roundrobin | sim = leastconn < p2c < roundrobin -> MATCH
+  Per-replication ranking agreement: 2 of 10 replications
+  Pairwise P99 differences (first minus second; 98.33% CI):
+    roundrobin - leastconn  real    38.98 ±  41.60 ms | sim     4.98 ±   1.81 ms | DISAGREE (sim significant, real not)
+    roundrobin - p2c        real    35.92 ±  43.07 ms | sim     4.78 ±   1.87 ms | DISAGREE (sim significant, real not)
+    p2c        - leastconn  real     3.07 ±  19.10 ms | sim     0.19 ±   0.31 ms | AGREE (neither significant)
+
+--- Offered load 700 req/s (10 replications) | measured mean kernel service time 4.36 ms (model 3.75 ms) ---
+  Policy      | Real P99 (ms)       Sim P99 (ms)        P99 err  | Real mean (ms)      Sim mean (ms)       Mean err
+  roundrobin  |   488.78 ± 241.80    53.52 ±   7.02   -89.1% |   155.20 ± 102.88    10.69 ±   0.98   -93.1%
+  leastconn   |   217.20 ± 171.48    19.35 ±   0.78   -91.1% |    48.51 ±  49.21     5.74 ±   0.10   -88.2%
+  p2c         |    91.03 ± 108.30    20.22 ±   0.94   -77.8% |    17.16 ±  14.59     5.82 ±   0.12   -66.1%
+  Diagnostic, demand calibrated to measured per-type service (2.15 / 4.87 / 9.08 ms; in-sample, not scored):
+    roundrobin  calibrated sim P99   323.27 ±  87.83 ms (-33.9% vs real)
+    leastconn   calibrated sim P99    28.11 ±   3.41 ms (-87.1% vs real)
+    p2c         calibrated sim P99    29.99 ±   3.13 ms (-67.1% vs real)
+    Calibrated ranking: leastconn < p2c < roundrobin
+  leastconn*  |                        18.12 ±   0.79   -91.7%   (diagnostic only: HAProxy-style rotating tie-break, not scored)
+  Load generator: worst per-run P99 send lag after warm-up = 2.74 ms (included in measured latency)
+  Traffic share per backend (real vs sim, mean over replications):
+    roundrobin   b1(1w): real  33.3% / sim  33.3%  b2(1w): real  33.3% / sim  33.3%  b3(2w): real  33.3% / sim  33.3%
+    leastconn    b1(1w): real  28.1% / sim  34.1%  b2(1w): real  28.3% / sim  31.2%  b3(2w): real  43.7% / sim  34.7%
+    p2c          b1(1w): real  29.6% / sim  30.3%  b2(1w): real  28.4% / sim  30.4%  b3(2w): real  42.1% / sim  39.3%
+  Ranking by mean P99 (best first): real = p2c < leastconn < roundrobin | sim = leastconn < p2c < roundrobin -> MISMATCH
+  Per-replication ranking agreement: 3 of 10 replications
+  Pairwise P99 differences (first minus second; 98.33% CI):
+    roundrobin - leastconn  real   271.58 ± 305.21 ms | sim    34.17 ±   8.67 ms | DISAGREE (sim significant, real not)
+    roundrobin - p2c        real   397.74 ± 389.57 ms | sim    33.30 ±   8.87 ms | AGREE (both significant, same direction)
+    p2c        - leastconn  real  -126.17 ± 276.73 ms | sim     0.87 ±   0.78 ms | DISAGREE (sim significant, real not)
+
+ OVERALL: 2 of 6 pairwise comparisons agree between JPLB and real HAProxy

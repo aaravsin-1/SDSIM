@@ -6,11 +6,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * Database connection manager and schema initializer for JPLB.
+ * Database connection manager and schema initializer for SDSim.
  * Uses SQLite via JDBC (Unit 4: JDBC Architecture & Database Connectivity).
  */
 public class DatabaseManager {
-    private static final String DEFAULT_DB_URL = "jdbc:sqlite:jplb.db";
+    private static final String DEFAULT_DB_URL = "jdbc:sqlite:sdsim.db";
     private static DatabaseManager instance;
 
     private final String dbUrl;
@@ -30,7 +30,7 @@ public class DatabaseManager {
 
     /**
      * Replaces the shared instance (e.g. with an isolated test database) and returns the previous one,
-     * so callers can restore it afterwards. Test suites use this to avoid touching the user's jplb.db.
+     * so callers can restore it afterwards. Test suites use this to avoid touching the user's sdsim.db.
      */
     public static synchronized DatabaseManager swapInstance(DatabaseManager replacement) {
         DatabaseManager previous = instance;
@@ -43,7 +43,7 @@ public class DatabaseManager {
      */
     public static DatabaseManager createTemporary() {
         try {
-            java.io.File f = java.io.File.createTempFile("jplb-test-", ".db");
+            java.io.File f = java.io.File.createTempFile("sdsim-test-", ".db");
             f.deleteOnExit();
             return new DatabaseManager("jdbc:sqlite:" + f.getAbsolutePath());
         } catch (java.io.IOException e) {

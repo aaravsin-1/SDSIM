@@ -60,7 +60,7 @@ public class CustomAlgorithmExample {
 
     public static void main(String[] args) {
         System.out.println("==========================================================================================");
-        System.out.println(" EXAMPLE 6: EXTENDING JPLB WITH A CUSTOM LOAD BALANCING ALGORITHM (P2C)");
+        System.out.println(" EXAMPLE 6: EXTENDING SDSim WITH A CUSTOM LOAD BALANCING ALGORITHM (P2C)");
         System.out.println("==========================================================================================");
 
         // 1. Build a 5-node cluster
@@ -94,6 +94,6 @@ public class CustomAlgorithmExample {
                 customSim.getStats().p99Latency, customSim.getStats().avgTotalLatency);
         System.out.printf("Round Robin P99 Tail Latency : %.4f seconds (Avg: %.4fs)%n",
                 rrSim.getStats().p99Latency, rrSim.getStats().avgTotalLatency);
-        System.out.println("\nConclusion: Writing custom algorithms in JPLB is as simple as implementing selectServer()!");
+        System.out.println("\nConclusion: Writing custom algorithms in SDSim is as simple as implementing selectServer()!");
     }
 }

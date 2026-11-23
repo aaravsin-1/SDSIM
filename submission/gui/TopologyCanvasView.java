@@ -487,7 +487,7 @@ public class TopologyCanvasView extends BorderPane {
         btnAddMemServer.setMaxWidth(Double.MAX_VALUE);
         btnAddMemServer.setOnAction(e -> addServerNodePreset("Memory"));
 
-        Button btnAddLb = new Button("+ JPLB Load Balancer");
+        Button btnAddLb = new Button("+ SDSim Load Balancer");
         btnAddLb.setMaxWidth(Double.MAX_VALUE);
         btnAddLb.setOnAction(e -> addLoadBalancerNode());
 
@@ -724,7 +724,7 @@ public class TopologyCanvasView extends BorderPane {
             inspectorLoadBar.setProgress(share / 100.0);
         } else if (node.getType() == TopologyNode.NodeType.LOAD_BALANCER) {
             inspectorTitle.setText("APPLIANCE: " + node.getName());
-            inspectorTypeVal.setText("Hardware Load Balancer (JPLB Core Appliance)");
+            inspectorTypeVal.setText("Hardware Load Balancer (SDSim Core Appliance)");
             inspectorIpVal.setText(node.getIpAddress() + " [Virtual IP VIP]");
             inspectorCoresVal.setText("16 vCPUs (Dual Xeon)");
             inspectorClockVal.setText("3500 MHz Hardware ASIC");
@@ -1163,13 +1163,13 @@ public class TopologyCanvasView extends BorderPane {
     }
 
     private void addLoadBalancerNode() {
-        TopologyNode lb = new TopologyNode("lb-core-" + (nodes.size() + 1), "JPLB Load Balancer", TopologyNode.NodeType.LOAD_BALANCER, 280, 320, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
+        TopologyNode lb = new TopologyNode("lb-core-" + (nodes.size() + 1), "SDSim Load Balancer", TopologyNode.NodeType.LOAD_BALANCER, 280, 320, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
         nodes.add(lb);
         selectedNode = lb;
         selectedLink = null;
         updateInspector(selectedNode);
         render();
-        log("[TOPOLOGY] Added JPLB Load Balancer Appliance.");
+        log("[TOPOLOGY] Added SDSim Load Balancer Appliance.");
     }
 
     private void addCloudRegionNode() {
@@ -1430,7 +1430,7 @@ public class TopologyCanvasView extends BorderPane {
 
         MenuItem itemAddLb = new MenuItem("+ Add Load Balancer Appliance");
         itemAddLb.setOnAction(ev -> {
-            TopologyNode lb = new TopologyNode("lb-" + (nodes.size() + 1), "JPLB Load Balancer", TopologyNode.NodeType.LOAD_BALANCER, x, y, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
+            TopologyNode lb = new TopologyNode("lb-" + (nodes.size() + 1), "SDSim Load Balancer", TopologyNode.NodeType.LOAD_BALANCER, x, y, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
             nodes.add(lb);
             selectedNode = lb;
             updateInspector(lb);
@@ -2024,7 +2024,7 @@ public class TopologyCanvasView extends BorderPane {
         }
 
         if (lbNode == null) {
-            Alert warn = new Alert(Alert.AlertType.WARNING, "Topology Validation Error: No JPLB Load Balancer appliance found on canvas! Please add a JPLB Load Balancer to route traffic.");
+            Alert warn = new Alert(Alert.AlertType.WARNING, "Topology Validation Error: No SDSim Load Balancer appliance found on canvas! Please add a SDSim Load Balancer to route traffic.");
             if (getScene() != null && getScene().getWindow() != null) warn.initOwner(getScene().getWindow());
             warn.show();
             return;
@@ -2388,7 +2388,7 @@ public class TopologyCanvasView extends BorderPane {
         client2.setRequestComplexity(500.0);
         client2.setWorkloadType("Heavy Compute Batch");
 
-        TopologyNode lb = new TopologyNode("lb-core", "JPLB Core Dispatcher", TopologyNode.NodeType.LOAD_BALANCER, 280, 320, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
+        TopologyNode lb = new TopologyNode("lb-core", "SDSim Core Dispatcher", TopologyNode.NodeType.LOAD_BALANCER, 280, 320, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
 
         TopologyNode s1 = new TopologyNode("srv-mum-01", "Edge-Mumbai-01", TopologyNode.NodeType.SERVER, 560, 140, Location.MUMBAI, 8, 3000.0, 32.0, 1000);
         TopologyNode s2 = new TopologyNode("srv-mum-02", "Core-Mumbai-02", TopologyNode.NodeType.SERVER, 560, 260, Location.MUMBAI, 32, 3800.0, 128.0, 5000);
@@ -2443,7 +2443,7 @@ public class TopologyCanvasView extends BorderPane {
         client3.setRequestComplexity(2000.0);
         client3.setWorkloadType("Heavy AI / LLM Inference");
 
-        TopologyNode lb = new TopologyNode("aws-nlb", "JPLB Cloud NLB", TopologyNode.NodeType.LOAD_BALANCER, 280, 320, Location.MUMBAI, 32, 3800.0, 128.0, 20000);
+        TopologyNode lb = new TopologyNode("aws-nlb", "SDSim Cloud NLB", TopologyNode.NodeType.LOAD_BALANCER, 280, 320, Location.MUMBAI, 32, 3800.0, 128.0, 20000);
 
         TopologyNode s1 = new TopologyNode("i-c6i-4xl", "c6i.4xlarge [Mumbai]", TopologyNode.NodeType.SERVER, 580, 140, Location.MUMBAI, 16, 3500.0, 32.0, 2000);
         TopologyNode s2 = new TopologyNode("i-c7g-8xl", "c7g.8xlarge [Mumbai]", TopologyNode.NodeType.SERVER, 580, 260, Location.MUMBAI, 32, 3000.0, 64.0, 5000);
@@ -2500,8 +2500,8 @@ public class TopologyCanvasView extends BorderPane {
         client3.setRequestComplexity(2500.0);
         client3.setWorkloadType("Heavy AI / LLM Inference");
 
-        TopologyNode lb1 = new TopologyNode("lb-primary", "JPLB Master Dispatcher", TopologyNode.NodeType.LOAD_BALANCER, 260, 240, Location.MUMBAI, 32, 3600.0, 128.0, 15000);
-        TopologyNode lb2 = new TopologyNode("lb-standby", "JPLB Standby Failover", TopologyNode.NodeType.LOAD_BALANCER, 260, 440, Location.MUMBAI, 32, 3600.0, 128.0, 15000);
+        TopologyNode lb1 = new TopologyNode("lb-primary", "SDSim Master Dispatcher", TopologyNode.NodeType.LOAD_BALANCER, 260, 240, Location.MUMBAI, 32, 3600.0, 128.0, 15000);
+        TopologyNode lb2 = new TopologyNode("lb-standby", "SDSim Standby Failover", TopologyNode.NodeType.LOAD_BALANCER, 260, 440, Location.MUMBAI, 32, 3600.0, 128.0, 15000);
 
         nodes.add(client1);
         nodes.add(client2);
@@ -2713,7 +2713,7 @@ public class TopologyCanvasView extends BorderPane {
 
                 gc.setFill(Color.web("#ffffff"));
                 gc.setFont(javafx.scene.text.Font.font("Arial", javafx.scene.text.FontWeight.BOLD, 10));
-                gc.fillText("JPLB CORE LB", x - 44, y - 8);
+                gc.fillText("SDSim CORE LB", x - 44, y - 8);
 
                 gc.setFill(Color.web("#d0e1fd"));
                 gc.setFont(javafx.scene.text.Font.font("DejaVu Sans Mono", 8));

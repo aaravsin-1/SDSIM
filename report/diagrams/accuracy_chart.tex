@@ -1,0 +1,55 @@
+% Real hardware vs SDSim: closed-loop users sweep (SIMULATION_ACCURACY.md, Section 4.1)
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  real/.style={line width=0.9pt, black},
+  raw/.style={line width=0.8pt, black, dashed},
+  cal/.style={line width=0.8pt, black!55, dotted},
+]
+\newcommand{\markers}[2]{\foreach \p in {#2} \node[#1] at \p {};}
+\tikzset{mreal/.style={circle, fill=black, inner sep=1.1pt},
+         mraw/.style={rectangle, draw=black, fill=white, inner sep=1.3pt},
+         mcal/.style={regular polygon, regular polygon sides=3, draw=black!55, fill=black!55, inner sep=0.8pt}}
+
+% ================= Panel (a): mean response time =================
+\begin{scope}[x=0.016cm, y=0.025cm]
+  \fill[black!8] (0,0) rectangle (137,200);
+  \node[anchor=north, align=center, font=\sffamily\tiny] at (68,197) {raw model\\within tolerance};
+  \draw[black!25] \foreach \y in {50,100,150,200} {(0,\y) -- (400,\y)};
+  \draw[->] (0,0) -- (420,0) node[below left, yshift=-12pt] {concurrent users $N$};
+  \draw[->] (0,0) -- (0,212) node[above, align=center] {mean response time (ms)};
+  \foreach \x in {0,100,200,300,400} \draw (\x,0) -- (\x,-4) node[below] {\x};
+  \foreach \y in {0,50,100,150,200} \draw (0,\y) -- (-6,\y) node[left] {\y};
+  \draw[real] plot coordinates {(25,4.24) (50,4.09) (100,4.76) (125,5.45) (150,8.95) (175,23.86) (200,40.27) (250,77.88) (300,113.16) (400,184.57)};
+  \draw[raw]  plot coordinates {(25,3.8) (50,3.74) (100,3.95) (125,4.46) (150,5.46) (175,9.93) (200,25.57) (250,56.39) (300,86.57) (400,149.5)};
+  \draw[cal]  plot coordinates {(25,4.32) (50,4.25) (100,4.61) (125,5.53) (150,10.1) (175,22.69) (200,41.72) (250,76.24) (300,111.58) (400,184.75)};
+  \markers{mreal}{(25,4.24),(50,4.09),(100,4.76),(125,5.45),(150,8.95),(175,23.86),(200,40.27),(250,77.88),(300,113.16),(400,184.57)}
+  \markers{mraw}{(25,3.8),(50,3.74),(100,3.95),(125,4.46),(150,5.46),(175,9.93),(200,25.57),(250,56.39),(300,86.57),(400,149.5)}
+  \markers{mcal}{(150,10.1),(175,22.69),(200,41.72),(250,76.24),(300,111.58),(400,184.75)}
+  \node[font=\sffamily\bfseries\scriptsize] at (200,-50) {(a) Mean response time};
+\end{scope}
+
+% ================= Panel (b): throughput =================
+\begin{scope}[xshift=8.3cm, x=0.016cm, y=0.0029cm]
+  \fill[black!8] (0,0) rectangle (137,1724);
+  \draw[black!25] \foreach \y in {400,800,1200,1600} {(0,\y) -- (400,\y)};
+  \draw[->] (0,0) -- (420,0) node[below left, yshift=-12pt] {concurrent users $N$};
+  \draw[->] (0,0) -- (0,1828) node[above] {throughput (req/s)};
+  \foreach \x in {0,100,200,300,400} \draw (\x,0) -- (\x,-34) node[below] {\x};
+  \foreach \y in {0,400,800,1200,1600} \draw (0,\y) -- (-6,\y) node[left] {\y};
+  \draw[real] plot coordinates {(25,240.8) (50,480.8) (100,954.2) (125,1184.0) (150,1376.5) (175,1412.2) (200,1425.7) (250,1404.3) (300,1403.7) (400,1406.3)};
+  \draw[raw]  plot coordinates {(25,239.6) (50,479.84) (100,963.74) (125,1195.84) (150,1421.92) (175,1591.55) (200,1592.51) (250,1599.5) (300,1608.64) (400,1603.18)};
+  \draw[cal]  plot coordinates {(25,239.11) (50,480.8) (100,956.11) (125,1184.0) (150,1362.73) (175,1426.32) (200,1408.59) (250,1416.94) (300,1417.74) (400,1404.89)};
+  \markers{mreal}{(25,240.8),(50,480.8),(100,954.2),(125,1184.0),(150,1376.5),(175,1412.2),(200,1425.7),(250,1404.3),(300,1403.7),(400,1406.3)}
+  \markers{mraw}{(25,239.6),(50,479.84),(100,963.74),(125,1195.84),(150,1421.92),(175,1591.55),(200,1592.51),(250,1599.5),(300,1608.64),(400,1603.18)}
+  \markers{mcal}{(175,1426.32),(200,1408.59),(250,1416.94),(300,1417.74),(400,1404.89)}
+  \node[font=\sffamily\tiny, anchor=south] at (300,1640) {raw model +12--15\% optimistic};
+  \node[font=\sffamily\bfseries\scriptsize] at (200,-430) {(b) Throughput};
+\end{scope}
+
+% ================= Legend =================
+\begin{scope}[shift={(1.2cm,-1.95cm)}]
+  \draw[real] (0,0) -- (0.8,0); \node[mreal] at (0.4,0) {}; \node[anchor=west] at (0.9,0) {Real hardware (6-thread pool, real kernels)};
+  \draw[raw] (6.2,0) -- (7.0,0); \node[mraw] at (6.6,0) {}; \node[anchor=west] at (7.1,0) {SDSim, raw model};
+  \draw[cal] (9.9,0) -- (10.7,0); \node[mcal] at (10.3,0) {}; \node[anchor=west] at (10.8,0) {SDSim, calibrated ($\times1.137$, in-sample)};
+\end{scope}
+\end{tikzpicture}

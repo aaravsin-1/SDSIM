@@ -48,6 +48,7 @@ public class ModelInvariantTests {
         testBatchScheduleRamAndStatuses();
         testCanAcceptIsSideEffectFreeAndOnlineAware();
         testJsonCountAndExponent();
+        testMalformedJsonIsRejected();
         testParallelExSpreadsLoadAndReportsOom();
         testDatabaseSwapIsolatesTests();
 
@@ -456,6 +457,41 @@ public class ModelInvariantTests {
         assertTrue("P2C resolves from config", JsonConfigParser.resolveAlgorithm("P2C") instanceof PeakEwmaP2CAlgorithm);
     }
 
+    /** Malformed or invalid config must raise an error, never silently fall back to the default cluster. */
+    private static void testMalformedJsonIsRejected() {
+        String[][] bad = {
+            {"missing ']'", "{\"servers\": [ {\"name\": \"a\", \"cores\": 4} ,\n \"algorithm\": \"RR\"}"},
+            {"missing comma", "{\"servers\": [ {\"name\": \"a\" \"cores\": 4} ]}"},
+            {"trailing comma", "{\"servers\": [ {\"name\": \"a\", \"cores\": 4}, ]}"},
+            {"unterminated string", "{\"simulationName\": \"oops}"},
+            {"unterminated comment", "{\"servers\": [] /* never closed }"},
+            {"not an object", "[1, 2, 3]"},
+            {"text after object", "{\"algorithm\": \"RR\"} extra"},
+            {"empty servers array", "{\"servers\": []}"},
+            {"unknown location", "{\"servers\": [ {\"name\": \"a\", \"location\": \"ATLANTIS\"} ]}"},
+            {"non-numeric cores", "{\"servers\": [ {\"name\": \"a\", \"cores\": \"eight\"} ]}"},
+        };
+        for (String[] c : bad) {
+            String msg = null;
+            try {
+                JsonConfigParser.parseString(c[1]);
+            } catch (IllegalArgumentException e) {
+                msg = e.getMessage();
+            }
+            assertTrue("Config with " + c[0] + " is rejected", msg != null);
+        }
+        String where = null;
+        try {
+            JsonConfigParser.parseString("// header comment\n{\n  \"servers\": [\n    {\"name\": \"a\" \"cores\": 4}\n  ]\n}");
+        } catch (IllegalArgumentException e) {
+            where = e.getMessage();
+        }
+        assertTrue("Syntax error reports its line number (line 4), got: " + where, where != null && where.contains("line 4"));
+        JsonConfigParser.ConfigResult ok = JsonConfigParser.parseString("{ /* only an algorithm */ \"algorithm\": \"P2C\" }");
+        assertTrue("Absent servers key still uses the default cluster", !ok.servers.isEmpty());
+        assertTrue("Absent requests key still uses the default workload", !ok.requests.isEmpty());
+    }
+
     private static void testParallelExSpreadsLoadAndReportsOom() {
         java.io.PrintStream out = System.out;
         System.setOut(new java.io.PrintStream(java.io.OutputStream.nullOutputStream()));
@@ -493,7 +529,7 @@ public class ModelInvariantTests {
         submission.db.DatabaseManager previous = submission.db.DatabaseManager.swapInstance(temp);
         try {
             assertTrue("swapInstance makes getInstance return the isolated database",
-                    submission.db.DatabaseManager.getInstance() == temp && !temp.getDbUrl().endsWith("jplb.db"));
+                    submission.db.DatabaseManager.getInstance() == temp && !temp.getDbUrl().endsWith("sdsim.db"));
         } finally {
             submission.db.DatabaseManager.swapInstance(previous);
         }

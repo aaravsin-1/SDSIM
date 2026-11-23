@@ -56,7 +56,7 @@ public class ModelValidationExperiment {
 
     public static void main(String[] args) throws Exception {
         System.out.println("====================================================================================================================");
-        System.out.println(" JPLB SCIENTIFIC MODEL VALIDATION & BENCHMARK REPORT");
+        System.out.println(" SDSim SCIENTIFIC MODEL VALIDATION & BENCHMARK REPORT");
         System.out.println(" Comprehensive Grounding: Microbenchmarks, SMT Scaling, Load Sweeps, Closed Loops & Routing Baselines");
         System.out.println("====================================================================================================================");
 
@@ -515,19 +515,20 @@ public class ModelValidationExperiment {
         // Stage 1 is deterministic (single analytical value vs. single simulated value), so it has no confidence interval
         printStudentTRow("Single-Thread Demand", expectedWeightedMeanMs, 0.0, singleThreadSimDemandMs, 0.0, singleThreadDemandRelErr,
                 verdict(singleThreadDemandRelErr, 0.5) + " [calibration identity]");
-        double tputErr = printStudentTConfidenceTable("Throughput (r/s)", physTputs, simTputs, 15.0);
-        double meanErr = printStudentTConfidenceTable("Mean Compute (ms)", physMeans, simMeans, 15.0);
+        // Tolerances declared in SIMULATION_ACCURACY.md: throughput 10%, mean/median response 20%, tails 30%
+        double tputErr = printStudentTConfidenceTable("Throughput (r/s)", physTputs, simTputs, 10.0);
+        double meanErr = printStudentTConfidenceTable("Mean Compute (ms)", physMeans, simMeans, 20.0);
         double p50Err = printStudentTConfidenceTable("P50 Median Lat (ms)", physP50s, simP50s, 20.0);
-        double p95Err = printStudentTConfidenceTable("P95 Tail Lat (ms)", physP95s, simP95s, 20.0);
-        double p99Err = printStudentTConfidenceTable("P99 Tail Lat (ms)", physP99s, simP99s, 20.0);
+        double p95Err = printStudentTConfidenceTable("P95 Tail Lat (ms)", physP95s, simP95s, 30.0);
+        double p99Err = printStudentTConfidenceTable("P99 Tail Lat (ms)", physP99s, simP99s, 30.0);
         System.out.println("  ------------------------------------------------------------------------------------------------------------------------------------------");
         System.out.printf("  Workload Calibration Check: Physical Mean (%.2f ms) matches Analytical Expected Mean (%.2f ms) within %.2f%% error.%n",
                 computeMean(physMeans), expectedWeightedMeanMs, Math.abs(computeMean(physMeans) - expectedWeightedMeanMs) / expectedWeightedMeanMs * 100.0);
-        System.out.println("  Multi-Core Contention Note: JPLB models CPU compute cycles and queueing delay but abstracts the hardware memory");
+        System.out.println("  Multi-Core Contention Note: SDSim models CPU compute cycles and queueing delay but abstracts the hardware memory");
         System.out.println("  hierarchy (L3 cache misses, memory bus contention), so all-core physical runs are expected to be slower than the model.");
         System.out.printf("  Measured on this run: single-thread demand error %.2f%%, throughput error %.2f%%, mean compute error %.2f%%,%n",
                 singleThreadDemandRelErr, tputErr, meanErr);
-        System.out.printf("  P50 error %.2f%%, P95 error %.2f%%, P99 error %.2f%% (tolerances: 15%% for throughput/mean, 20%% for percentiles).%n%n",
+        System.out.printf("  P50 error %.2f%%, P95 error %.2f%%, P99 error %.2f%% (tolerances: 10%% throughput, 20%% mean/P50, 30%% P95/P99).%n%n",
                 p50Err, p95Err, p99Err);
     }
 
@@ -754,7 +755,7 @@ public class ModelValidationExperiment {
                 label, st.avgTotalLatency * 1000.0, st.throughputReqPerSec, (Z + st.avgTotalLatency));
     }
 
-    public static final String ROUTING_RUN_ID = "JPLB-ROUTING-RUN-20261025";
+    public static final String ROUTING_RUN_ID = "SDSIM-ROUTING-RUN-20261025";
     public static final String ROUTING_CONFIG_HASH = "c6i-4x16xl-3500mhz-calibrated-mix-v3";
 
     public static record RoutingRunResult(

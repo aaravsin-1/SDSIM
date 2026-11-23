@@ -1,0 +1,68 @@
+% System architecture: layered view of SDSim
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  layer/.style={draw=#1!70!black, fill=#1!8, rounded corners=4pt, line width=0.8pt},
+  comp/.style={draw=#1!70!black, fill=white, rounded corners=2pt, align=center,
+               minimum height=0.95cm, inner sep=3pt, line width=0.6pt},
+  lbl/.style={font=\sffamily\bfseries\small, text=#1!60!black, anchor=north west},
+  arr/.style={-{Stealth[length=2.2mm]}, line width=0.8pt, draw=black!70},
+]
+% ---------- Layer 1: Presentation ----------
+\draw[layer=blue] (0,0) rectangle (16,2.75);
+\node[lbl=blue] at (0.1,2.7) {1. Presentation Layer};
+\node[comp=blue, minimum width=2.45cm] (gui1) at (1.5,0.9)  {Topology\\Studio};
+\node[comp=blue, minimum width=2.45cm] (gui2) at (4.1,0.9)  {Fleet\\Manager};
+\node[comp=blue, minimum width=2.45cm] (gui3) at (6.7,0.9)  {Telemetry\\Dashboard};
+\node[comp=blue, minimum width=2.45cm] (gui4) at (9.3,0.9)  {Algorithm\\Arena};
+\node[comp=blue, minimum width=2.6cm]  (cli)  at (12.1,0.9) {CLI \texttt{Main}\\(menu \& flags)};
+\node[comp=blue, minimum width=1.8cm]  (ex)   at (14.85,0.9) {Experiment\\programs};
+\draw[blue!60!black, dashed, rounded corners=2pt] (0.2,0.25) rectangle (10.6,1.75);
+\node[font=\sffamily\scriptsize, text=blue!60!black] at (5.4,1.95) {JavaFX desktop studio (\texttt{SdsimApplication})};
+
+% ---------- Layer 2: Services ----------
+\draw[layer=teal] (0,-3.0) rectangle (16,-0.7);
+\node[lbl=teal] at (0.1,-0.75) {2. Application Services};
+\begin{scope}[every node/.append style={font=\sffamily\scriptsize, text width=2.6cm, minimum width=2.85cm}]
+\node[comp=teal] (cfg) at (1.65,-2.1) {\texttt{JsonConfigParser}\\config.json loader};
+\node[comp=teal] (wl)  at (4.8,-2.1)  {\texttt{WorkloadTrace}\\\texttt{RequestHelper}};
+\node[comp=teal] (cap) at (7.95,-2.1) {\texttt{CapacityLoadTester}\\ramp-up capacity test};
+\node[comp=teal] (aws) at (11.1,-2.1) {\texttt{AwsFleetBuilder}\\hyperscale benchmark};
+\node[comp=teal] (px)  at (14.1,-2.1) {\texttt{ParallelEx-}\\\texttt{LoadBalancer}};
+\end{scope}
+
+% ---------- Layer 3: Simulation core ----------
+\draw[layer=orange] (0,-7.45) rectangle (16,-3.6);
+\node[lbl=orange] at (0.1,-3.65) {3. Discrete-Event Simulation Core};
+\node[comp=orange, minimum width=3.0cm, minimum height=1.2cm, fill=orange!15] (sim) at (2.0,-5.0) {\textbf{\texttt{Simulation}}\\event loop};
+\node[comp=orange, minimum width=2.8cm] (evq) at (2.0,-6.6) {\texttt{PriorityQueue<Event>}};
+\node[comp=orange, minimum width=2.6cm] (lb)  at (5.8,-5.0) {\texttt{LoadBalancer}\\routing + network};
+\node[comp=orange, minimum width=3.0cm] (alg) at (9.4,-5.0) {\guillemotleft interface\guillemotright\\\texttt{LoadBalancingAlgorithm}\\(10 strategies)};
+\node[comp=orange, minimum width=2.6cm] (srv) at (5.8,-6.6) {\texttt{Server}\\\texttt{CPU} $\cdot$ \texttt{RAM} $\cdot$ \texttt{Specs}};
+\node[comp=orange, minimum width=2.4cm] (req) at (9.4,-6.6) {\texttt{Request} $\cdot$ \texttt{Work}\\\texttt{RequestStatus}};
+\node[comp=orange, minimum width=2.6cm] (rel) at (13.6,-5.0) {\texttt{ReliabilityPolicy}\\timeouts \& retries};
+\node[comp=orange, minimum width=2.6cm] (st)  at (13.6,-6.6) {\texttt{SimulationStats}\\P50/P90/P99};
+\draw[arr] (sim) -- (evq);
+\draw[arr] (sim) -- (lb);
+\draw[arr] (lb) -- (alg);
+\draw[arr] (lb) -- (srv);
+\draw[arr] (srv) -- (req);
+\draw[arr] (rel.north) |- node[pos=0.75, above, font=\sffamily\scriptsize]{configures timeouts / retries} ($(sim.north)+(0.6,0.3)$) -- ($(sim.north)+(0.6,0)$);
+\draw[arr] ($(sim.south east)+(-0.1,0)$) -- ++(0,-1.62) -| node[pos=0.25, below, font=\sffamily\scriptsize]{summarises every request} (st.south);
+
+% ---------- Layer 4: Persistence ----------
+\draw[layer=violet] (0,-10.0) rectangle (16,-8.0);
+\node[lbl=violet] at (0.1,-8.05) {4. Persistence Layer (\texttt{submission.db})};
+\node[comp=violet, minimum width=3.2cm] (dao)  at (2.3,-9.15) {DAO interfaces\\\texttt{ServerDAO} $\cdot$ \texttt{TopologyDAO}\ldots};
+\node[comp=violet, minimum width=3.0cm] (impl) at (6.2,-9.15) {DAO implementations\\\texttt{*DAOImpl} + entities};
+\node[comp=violet, minimum width=3.0cm] (dbm)  at (9.9,-9.15) {\texttt{DatabaseManager}\\(singleton, schema)};
+\node[comp=violet, minimum width=2.6cm, shape=cylinder, shape border rotate=90, aspect=0.15, minimum height=1.1cm] (sqlite) at (13.7,-9.15) {SQLite\\\texttt{sdsim.db}};
+\draw[arr] (dao) -- (impl);
+\draw[arr] (impl) -- (dbm);
+\draw[arr] (dbm) -- node[above, font=\sffamily\scriptsize]{JDBC} (sqlite);
+
+% ---------- Inter-layer arrows ----------
+\draw[arr] (8,0) -- node[right, font=\sffamily\scriptsize]{user actions, configuration} (8,-0.7);
+\draw[arr] (8,-3.0) -- node[right, font=\sffamily\scriptsize]{servers, workloads, algorithm} (8,-3.6);
+\draw[arr] (4,-7.45) -- node[right, font=\sffamily\scriptsize]{runs, request logs, topology} (4,-8.0);
+\draw[arr, dashed, draw=violet!70!black] (15.75,-8.0) -- node[pos=0.5, fill=white, inner sep=1pt, rotate=90, font=\sffamily\scriptsize]{stored runs \& live telemetry to GUI} (15.75,0);
+\end{tikzpicture}

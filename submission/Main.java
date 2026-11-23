@@ -4,7 +4,7 @@ import java.io.File;
 import java.util.*;
 
 /**
- * Main entry point for the JPLB (Java Parallel Load Balancer & Discrete Event Simulator).
+ * Main entry point for the SDSim (Server Dynamics Simulator).
  * Provides an interactive menu, automated benchmark comparison across all load balancing
  * algorithms, JSON config execution, ParalleX/HPX concurrency mode, and unit tests.
  */
@@ -49,7 +49,7 @@ public class Main {
                 case "7" -> AwsHyperScaleBenchmark.runStressTest(10000);
                 case "8" -> runCapacityStressTest();
                 case "9", "exit", "quit", "q" -> {
-                    System.out.println("\nExiting JPLB Simulator. Happy coding!");
+                    System.out.println("\nExiting SDSim Simulator. Happy coding!");
                     running = false;
                 }
                 default -> System.out.println("Invalid selection. Please choose an option from 1 to 9.");
@@ -285,6 +285,9 @@ public class Main {
             Simulation sim = new Simulation(lb, new ArrayList<>(config.requests));
             sim.run();
 
+        } catch (IllegalArgumentException e) {
+            // Invalid configuration: report it clearly without a stack trace
+            System.err.println("Failed to parse config: " + e.getMessage());
         } catch (Exception e) {
             System.err.println("Failed to parse config: " + e.getMessage());
             e.printStackTrace();

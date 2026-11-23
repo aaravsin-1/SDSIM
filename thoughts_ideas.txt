@@ -1,0 +1,2 @@
+we can probably test on multiple machines and types using google , aws online credits on various cloud machines as well with github agents for proper os managed systems for further improving accuracy.
+also we have a real web server with post gres like supabase also for testing

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# JPLB Scientific Simulation & Observability Studio Launcher
+# SDSim Scientific Simulation & Observability Studio Launcher
 # Strictly Zero Emojis
 # ==============================================================================
 
@@ -13,7 +13,7 @@ cd "$SCRIPT_DIR"
 mkdir -p bin
 
 # Compile all sources to bin/
-echo "[INFO] Compiling JPLB Simulation Kernel, JDBC/DAO, and JavaFX Studio..."
+echo "[INFO] Compiling SDSim Simulation Kernel, JDBC/DAO, and JavaFX Studio..."
 javac -d bin \
       --module-path lib/javafx \
       --add-modules javafx.controls,javafx.fxml,javafx.graphics \
@@ -24,9 +24,9 @@ javac -d bin \
 mkdir -p bin/submission/gui
 cp -f submission/gui/scientific_theme.css bin/submission/gui/ 2>/dev/null || true
 
-echo "[INFO] Launching JPLB Scientific Desktop Studio..."
+echo "[INFO] Launching SDSim Scientific Desktop Studio..."
 exec java --module-path lib/javafx \
           --add-modules javafx.controls,javafx.fxml,javafx.graphics \
           --enable-native-access=ALL-UNNAMED,javafx.graphics \
           -cp "bin:lib/*:lib/javafx/*" \
-          submission.gui.JplbApplication "$@"
+          submission.gui.SdsimApplication "$@"

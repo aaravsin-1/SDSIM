@@ -1,0 +1,62 @@
+% Activity diagram: life cycle of one request in the discrete-event engine
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  act/.style={draw=black!80, fill=blue!7, rounded corners=7pt, align=center, minimum height=0.7cm, text width=3.6cm, line width=0.6pt},
+  dec/.style={draw=black!80, fill=yellow!15, diamond, aspect=2.4, align=center, inner sep=0.5pt, text width=2.0cm, line width=0.6pt},
+  bad/.style={draw=red!60!black, fill=red!8, rounded corners=7pt, align=center, minimum height=0.7cm, text width=2.7cm, line width=0.6pt},
+  good/.style={draw=green!45!black, fill=green!10, rounded corners=7pt, align=center, minimum height=0.7cm, text width=2.7cm, line width=0.6pt},
+  arr/.style={-{Stealth[length=2mm]}, line width=0.6pt},
+  yes/.style={font=\sffamily\scriptsize\bfseries, text=green!40!black, inner sep=1pt},
+  no/.style={font=\sffamily\scriptsize\bfseries, text=red!60!black, inner sep=1pt},
+]
+\node[circle, fill=black, minimum size=0.35cm] (start) at (0,0) {};
+\node[act, below=0.45cm of start] (a1) {Pop earliest event from \texttt{PriorityQueue}\\(\texttt{REQUEST\_ARRIVAL})};
+\node[act, below=0.45cm of a1] (a2) {Schedule \texttt{REQUEST\_TIMEOUT}\\(if timeouts are enabled)};
+\node[act, below=0.45cm of a2] (a3) {\texttt{LoadBalancer.route()}\\algorithm selects a server};
+\node[dec, below=0.45cm of a3] (d1) {Server can\\accept?};
+\node[act, below=0.6cm of d1] (a4) {Add one-way network delay;\\schedule \texttt{REQUEST\_DISPATCH}};
+\node[dec, below=0.45cm of a4] (d2) {Idle core and\\empty backlog?};
+\node[act, below=0.6cm of d2] (a5) {Allocate RAM, acquire core;\\duration = complexity / clock\\$\times$ SMT slowdown};
+\node[act, below=0.45cm of a5] (a6) {Schedule \texttt{REQUEST\_COMPLETION};\\release core, free RAM};
+\node[dec, below=0.45cm of a6] (d4) {Response before\\deadline?};
+\node[good, below=0.6cm of d4] (ok) {\texttt{COMPLETED}\\record latency; notify algorithm};
+\node[act, below=0.45cm of ok] (drain) {Drain backlog: start next\\queued request on freed core};
+\node[circle, draw=black, line width=0.8pt, minimum size=0.45cm, below=0.45cm of drain] (end) {};
+\node[circle, fill=black, minimum size=0.27cm] at (end) {};
+
+% side branches
+\node[dec, right=1.3cm of d2] (d3) {Backlog\\has room?};
+\node[act, text width=2.6cm] (q) at (d3 |- a5) {Enqueue in backlog\\(\texttt{QUEUED})};
+\node[bad, right=1.0cm of d3] (drop) {\texttt{DROPPED\_BACKLOG\_FULL}\\(HTTP 429)};
+\node[bad] (to) at (d3 |- d4) {\texttt{DROPPED\_TIMEOUT}\\(HTTP 504)};
+\node[dec] (d5) at (drop |- d4) {Retries\\left?};
+\node[act, text width=2.5cm, below=0.6cm of d5] (retry) {Schedule retry after\\back-off};
+\node[circle, draw=black, line width=0.8pt, minimum size=0.4cm, right=0.7cm of d5] (fend) {};
+\draw[line width=0.8pt] ($(fend.center)+(-0.14,-0.14)$) -- ($(fend.center)+(0.14,0.14)$);
+\draw[line width=0.8pt] ($(fend.center)+(-0.14,0.14)$) -- ($(fend.center)+(0.14,-0.14)$);
+\node[below=0.05cm of fend, align=center, font=\sffamily\scriptsize] {request\\fails};
+
+\draw[arr] (start) -- (a1);
+\draw[arr] (a1) -- (a2);
+\draw[arr] (a2) -- (a3);
+\draw[arr] (a3) -- (d1);
+\draw[arr] (d1) -- node[yes, right]{yes} (a4);
+\draw[arr] (d1.east) -- node[no, above, pos=0.15]{no} (drop.north |- d1) -- (drop.north);
+\draw[arr] (a4) -- (d2);
+\draw[arr] (d2) -- node[yes, right]{yes} (a5);
+\draw[arr] (d2) -- node[no, above]{no} (d3);
+\draw[arr] (d3) -- node[yes, right]{yes} (q);
+\draw[arr] (d3) -- node[no, above]{no} (drop);
+\draw[arr] (q.west) -- (q.west -| a5.east);
+\draw[arr] (a5) -- (a6);
+\draw[arr] (a6) -- (d4);
+\draw[arr] (d4) -- node[yes, right]{yes} (ok);
+\draw[arr] (d4) -- node[no, above]{no} (to);
+\draw[arr] (ok) -- (drain);
+\draw[arr] (drain) -- (end);
+\draw[arr] (drop) -- (d5);
+\draw[arr] (to) -- (d5);
+\draw[arr] (d5) -- node[yes, right]{yes} (retry);
+\draw[arr] (d5) -- node[no, above]{no} (fend);
+\draw[arr] (retry.east) -- ++(1.9,0) |- node[pos=0.75, above, font=\sffamily\scriptsize]{retry re-enters as a new arrival} (a1.east);
+\end{tikzpicture}

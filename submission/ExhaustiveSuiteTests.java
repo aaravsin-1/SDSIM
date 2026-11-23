@@ -11,7 +11,7 @@ import java.sql.SQLException;
 import java.util.*;
 
 /**
- * Exhaustive Automated Verification Suite for JPLB (Java Parallel Load Balancer).
+ * Exhaustive Automated Verification Suite for SDSim (Server Dynamics Simulator).
  * Provides over 500 comprehensive, non-mocked automated test assertions covering:
  * 1. All 6 Load Balancing Algorithms across diverse heterogeneous matrices and server failures.
  * 2. GNS3-style CAD Topology Engine rules (missing LB, severed links, active server filtering).
@@ -32,7 +32,7 @@ public class ExhaustiveSuiteTests {
     }
 
     /**
-     * Runs the suite against a throwaway SQLite database so the user's jplb.db
+     * Runs the suite against a throwaway SQLite database so the user's sdsim.db
      * (saved topology, fleet and benchmark history) is never cleared or overwritten.
      */
     public static boolean runAll() {
@@ -51,7 +51,7 @@ public class ExhaustiveSuiteTests {
 
         long startTime = System.currentTimeMillis();
         System.out.println("==========================================================================================");
-        System.out.println(" RUNNING JPLB EXHAUSTIVE AUTOMATED VERIFICATION SUITE (500+ TESTS)");
+        System.out.println(" RUNNING SDSim EXHAUSTIVE AUTOMATED VERIFICATION SUITE (500+ TESTS)");
         System.out.println("==========================================================================================");
 
         try {
@@ -229,7 +229,7 @@ public class ExhaustiveSuiteTests {
         assertTrue("Validation fails when no LB present on empty canvas", !lbPresent);
 
         TopologyNode client = new TopologyNode("c-1", "Client", TopologyNode.NodeType.CLIENT, 80, 200, Location.MUMBAI, 0, 0, 0, 0);
-        TopologyNode lb = new TopologyNode("lb-1", "JPLB Load Balancer", TopologyNode.NodeType.LOAD_BALANCER, 260, 200, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
+        TopologyNode lb = new TopologyNode("lb-1", "SDSim Load Balancer", TopologyNode.NodeType.LOAD_BALANCER, 260, 200, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
         TopologyNode s1 = new TopologyNode("s-1", "Server 1", TopologyNode.NodeType.SERVER, 500, 100, Location.MUMBAI, 8, 3200.0, 32.0, 1000);
         TopologyNode s2 = new TopologyNode("s-2", "Server 2", TopologyNode.NodeType.SERVER, 500, 200, Location.MUMBAI, 8, 3200.0, 32.0, 1000);
         TopologyNode s3 = new TopologyNode("s-3", "Server 3", TopologyNode.NodeType.SERVER, 500, 300, Location.MUMBAI, 8, 3200.0, 32.0, 1000);
@@ -405,7 +405,7 @@ public class ExhaustiveSuiteTests {
         // Test 1: Full Topology Transaction Save and Reload (20 assertions)
         TopologyNode.resetIpCounters();
         TopologyNode c = new TopologyNode("db-client", "DB-Client", TopologyNode.NodeType.CLIENT, 100, 200, Location.MUMBAI, 0, 0, 0, 0);
-        TopologyNode lb = new TopologyNode("db-lb", "DB-JPLB", TopologyNode.NodeType.LOAD_BALANCER, 300, 200, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
+        TopologyNode lb = new TopologyNode("db-lb", "DB-SDSim", TopologyNode.NodeType.LOAD_BALANCER, 300, 200, Location.MUMBAI, 16, 3500.0, 64.0, 10000);
         TopologyNode s1 = new TopologyNode("db-srv1", "DB-Server-1", TopologyNode.NodeType.SERVER, 600, 150, Location.MUMBAI, 16, 3500.0, 32.0, 2000);
         TopologyNode s2 = new TopologyNode("db-srv2", "DB-Server-2", TopologyNode.NodeType.SERVER, 600, 300, Location.FRANKFURT, 32, 3000.0, 64.0, 5000);
 

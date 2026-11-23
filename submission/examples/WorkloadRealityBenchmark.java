@@ -82,8 +82,8 @@ public class WorkloadRealityBenchmark {
 
     public static void main(String[] args) throws Exception {
         System.out.println("====================================================================================================================");
-        System.out.println(" JPLB EMPIRICAL REALITY-CHECK & HARDWARE BENCHMARK SUITE");
-        System.out.println(" Comparing Measured Host Execution vs. JPLB Discrete-Event Simulator vs. Real Cloud Benchmarks");
+        System.out.println(" SDSim EMPIRICAL REALITY-CHECK & HARDWARE BENCHMARK SUITE");
+        System.out.println(" Comparing Measured Host Execution vs. SDSim Discrete-Event Simulator vs. Real Cloud Benchmarks");
         System.out.println("====================================================================================================================");
 
         int physicalCores = Runtime.getRuntime().availableProcessors();
@@ -170,9 +170,9 @@ public class WorkloadRealityBenchmark {
         System.out.printf("  [REAL 4] Dense Matrix Kernel (128x128) : %,12.1f ops/sec | Compute Time: %7.4f ms/req%n%n", realAiRps, realAiLatMs);
 
         // ------------------------------------------------------------------------------------
-        // PHASE 2: EXECUTING EQUIVALENT DISCRETE EVENT SIMULATIONS IN JPLB
+        // PHASE 2: EXECUTING EQUIVALENT DISCRETE EVENT SIMULATIONS IN SDSim
         // ------------------------------------------------------------------------------------
-        System.out.println("--- PHASE 2: JPLB SIMULATOR MEASUREMENTS (EXACT SAME WORKLOAD & CORE SPECS) ---");
+        System.out.println("--- PHASE 2: SDSim SIMULATOR MEASUREMENTS (EXACT SAME WORKLOAD & CORE SPECS) ---");
         System.out.println("  Configured Cluster: 8-core, 3500 MHz AWS EC2 instance (c6i.2xlarge equivalent, 32 GB RAM)\n");
 
         // 1. Microservice: Complexity=30, RAM=32MB
@@ -215,7 +215,7 @@ public class WorkloadRealityBenchmark {
         // PHASE 3: DIRECT COMPARISON & REALITY VERDICT TABLE
         // ------------------------------------------------------------------------------------
         System.out.println("====================================================================================================================");
-        System.out.println(" EMPIRICAL COMPARISON: REAL HOST HARDWARE vs. JPLB SIMULATOR vs. CLOUD PRODUCTION");
+        System.out.println(" EMPIRICAL COMPARISON: REAL HOST HARDWARE vs. SDSim SIMULATOR vs. CLOUD PRODUCTION");
         System.out.println("====================================================================================================================");
         System.out.printf("%-24s %-16s %-18s %-20s %-22s %-15s%n",
                 "Workload Category", "Host Measured", "Sim Steady (P50)", "Sim Peak Ceiling", "Cloud Production Sizing", "Reality Verdict");
@@ -254,7 +254,7 @@ public class WorkloadRealityBenchmark {
         System.out.println("====================================================================================================================");
         System.out.println(" 1. Standard Web Application Reality Alignment:");
         System.out.printf("    - In reality, an 8-core AWS instance (c6i.2xlarge) running Spring Boot or Node.js CRUD tops out at 200 - 500 req/s.%n");
-        System.out.printf("    - In JPLB simulation, the 8-core model achieves %,.0f req/s peak saturation with %.2f ms base service time.%n",
+        System.out.printf("    - In SDSim simulation, the 8-core model achieves %,.0f req/s peak saturation with %.2f ms base service time.%n",
                 simWebPeak.throughputRps, 100.0 / 3.5);
         System.out.println("    - Corroboration: Matches actual production cloud architecture sizing with zero artificial inflation.\n");
 
@@ -264,7 +264,7 @@ public class WorkloadRealityBenchmark {
         System.out.println("    - Full production LLM inference (e.g. 7B/8B parameter models) executes billions of FLOPs per token across 32 transformer");
         System.out.println("      layers with auto-regressive token decoding and heavy memory-bandwidth streaming, requiring GPU accelerators");
         System.out.printf("      or yielding 10-25 tokens/s on high-end server CPUs. On host hardware, this GEMM slice measured %.3f ms.%n", realAiLatMs);
-        System.out.printf("    - In JPLB simulation, this kernel models %,.0f req/s ceiling with %.2f ms base compute and 4GB RAM per worker.%n",
+        System.out.printf("    - In SDSim simulation, this kernel models %,.0f req/s ceiling with %.2f ms base compute and 4GB RAM per worker.%n",
                 simAiPeak.throughputRps, 2000.0 / 3.5);
         System.out.println("    - Corroboration: Memory exhaustion and compute bottlenecks trigger at realistic physical thresholds.\n");
 

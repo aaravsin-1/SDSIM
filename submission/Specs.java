@@ -4,9 +4,12 @@ package submission;
  * Bundles hardware specifications for a server: CPU and RAM.
  */
 public class Specs {
-    public final RAM Ram;
-    public final CPU Cpu;
+    public final RAM Ram;//its in mb
+    public final CPU Cpu;//in Megahrtz
+    //!dev notes: add var for cores also -- no i see cores livie in cpu but then we should add something here also
+    //? more specs?
 
+    
     public Specs(RAM ram, CPU cpu) {
         if (ram == null || cpu == null) {
             throw new IllegalArgumentException("RAM and CPU cannot be null");

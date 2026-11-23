@@ -1,0 +1,9 @@
+date=2026-10-26T17:00:52+05:30
+host=Linux 7.1.5-200.fc44.x86_64 x86_64
+cpu=AMD Ryzen 5 5625U with Radeon Graphics
+java=java version "26.0.2" 2026-07-21
+haproxy=HAProxy version 3.0.30-47d806b 2026/10/14 - https://haproxy.org/
+workers=1,1,2 rates=550 700 reps=10 requests=6000 warmup=1500
+backend_cpus=0,2,4,6 proxy_cpu=8 loadgen_cpus=10,11
+haproxy_affinity_pid_118870=8
+haproxy_affinity_pid_118877=8

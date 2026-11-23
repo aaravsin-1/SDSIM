@@ -13,7 +13,7 @@ public class RequestHelper {
     public Time t;
     public String type = "uniform";
     public Location defaultLocation = Location.MUMBAI;
-    public ArrayList<Request> RequestList;
+    public ArrayList<Request> RequestList;//!dev notes a person shouldnt have access to any of these and the variables should be private so they are internally managed
 
     public RequestHelper(Work work, int numberOfRequests, Time time) {
         this.W = work != null ? work : new Work(10.0, 50.0);

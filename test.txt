@@ -1,0 +1,41 @@
+==========================================================================================
+ SIMULATION PERFORMANCE REPORT: Round Robin
+==========================================================================================
+  Total Simulated Time :     0.8861 s     Throughput       :      23.70 req/s
+  Total Attempts       :         21       Completed        :         21 (100.0%)
+  RAM Overload Drops   :          0       Queue Full Drops :          0
+------------------------------------------------------------------------------------------
+ LATENCY BREAKDOWN (Seconds):
+  Avg Total Latency    :     0.2064 s     Min / Max Latency:   0.0265 s / 0.3861 s
+  Avg Network Latency  :     0.0015 s     P50 (Median)     :   0.2053 s
+  Avg Queue Wait Time  :     0.1337 s     P90 Latency      :   0.3592 s
+  Avg CPU Compute Time :     0.0712 s     P99 Latency      :   0.3861 s
+------------------------------------------------------------------------------------------
+ SERVER BREAKDOWN:
+  Server Name        Location     Completed  OOM Drops  Queue Drops  Utilization 
+  BasicWebServer     MUMBAI       21         0          0                42.2%
+==========================================================================================
+
+--- SCRIPT SUMMARY ---
+Total Requests Processed: 21
+Virtual Simulation Time : 0.8861 seconds
+Median Latency (P50)    : 0.2053 seconds
+Tail Latency (P99)      : 0.3861 seconds
+==========================================================================================
+ SIMULATION PERFORMANCE REPORT: Round Robin
+==========================================================================================
+  Total Simulated Time :     0.8861 s     Throughput       :      23.70 req/s
+  Total Attempts       :         21       Completed        :         21 (100.0%)
+  RAM Overload Drops   :          0       Queue Full Drops :          0
+------------------------------------------------------------------------------------------
+ LATENCY BREAKDOWN (Seconds):
+  Avg Total Latency    :     0.2064 s     Min / Max Latency:   0.0265 s / 0.3861 s
+  Avg Network Latency  :     0.0015 s     P50 (Median)     :   0.2053 s
+  Avg Queue Wait Time  :     0.1337 s     P90 Latency      :   0.3592 s
+  Avg CPU Compute Time :     0.0712 s     P99 Latency      :   0.3861 s
+------------------------------------------------------------------------------------------
+ SERVER BREAKDOWN:
+  Server Name        Location     Completed  OOM Drops  Queue Drops  Utilization 
+  BasicWebServer     MUMBAI       21         0          0                42.2%
+==========================================================================================
+
