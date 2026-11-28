@@ -2,179 +2,127 @@
 
 *Formerly JPLB (Java Parallel Load Balancer).*
 
-SDSim is a **discrete-event simulator for load-balanced server fleets**. You describe the servers (cores, clock speed, hyperthreading, RAM, queues, region), the workload (arrivals and per-request CPU and memory cost) and a routing policy. SDSim plays the system forward request by request in virtual time and reports throughput, latency percentiles, drops and utilisation.
+**SDSim** is a deterministic **discrete-event simulator (DES), capacity-planning workbench, and benchmark studio** for load-balanced server fleets written in Java. You define servers (cores, clock speed, SMT/hyperthreading gain, RAM, backlog queues, geographic region), workloads (open Poisson/burst streams or closed-loop users with think time), and a routing policy. SDSim replays every request in virtual time and reports throughput, latency percentiles (`P50`/`P90`/`P95`/`P99`), drops by cause (OOM `503`, Queue Full `429`, Client Timeout `504`, App Failure `500`), and per-server CPU utilization.
 
-What sets it apart is that it is built to be **checked against real systems**. It ships with experiments that run real CPU work, real HTTP backends and a **real HAProxy** next to the simulation, and it documents exactly where the model holds and where it doesn't ([`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md)).
+What sets SDSim apart is **empirical validation**: it includes harnesses that run real CPU kernels, real HTTP backends, and a **real HAProxy 3.0.30** container alongside the simulation, reporting honestly where the model holds and where it misses ([`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md)).
 
-Around the core: capacity-planning and policy-comparison programs, an AWS EC2 and multi-region model, a SQLite persistence layer, a JavaFX desktop studio, and a small real-time multi-threaded load balancer inspired by ParalleX/HPX.
-
-> **New here?** Read [`CODEBASE_MAP.md`](CODEBASE_MAP.md) for a guided tour of every layer and file, and how one request moves through the engine.
+> **Project Deliverables:** Full technical report in [`report/SDSim_Project_Report.pdf`](report/SDSim_Project_Report.pdf), presentation deck in [`report/SDSim_Presentation.pptx`](report/SDSim_Presentation.pptx), and guided code tour in [`CODEBASE_MAP.md`](CODEBASE_MAP.md).
 
 ---
 
-## What's new
+## Project at a Glance (Facts & Figures)
 
-| Change | Where |
+| Dimension | Fact / Figure |
 |---|---|
-| **Engine correctness pass:** end-to-end client timeouts, response network leg, iterative backlog draining (no stack overflow), closed-loop users that survive failures and can be re-run, nearest-rank percentiles, seed-stable traces, SMT gain fix, offline-aware routing, a correct batch scheduler, a working ParalleX engine | [`submission/Simulation.java`](submission/Simulation.java) and others; regression tests in [`submission/ModelInvariantTests.java`](submission/ModelInvariantTests.java) |
-| **Data safety:** test suites and the DB demo no longer touch your `sdsim.db` | `DatabaseManager.swapInstance` / `createTemporary` |
-| **Data-driven reports:** validation verdicts, planner recommendations and benchmark takeaways are now computed from results, not hard-coded | `ModelValidationExperiment`, `EnterpriseCapacityPlanner`, `AwsHyperScaleBenchmark` |
-| **Accuracy report** with declared tolerances, applied consistently | [`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md) |
-| **Concurrent-user experiment:** real thread pool vs simulation, maximum users under a P95 SLA | [`ConcurrentUserCapacityExperiment.java`](submission/examples/ConcurrentUserCapacityExperiment.java) |
-| **Real HAProxy policy-ranking validation:** 60 pinned, replicated runs on heterogeneous backends | [`validation/run_ranking_validation.sh`](validation/run_ranking_validation.sh), [`HeterogeneousRankingValidation.java`](submission/examples/HeterogeneousRankingValidation.java) |
-| **Literature review** on how simulators are validated, applied to SDSim | [`reports/Simulator validation practices.md`](reports/Simulator%20validation%20practices.md) |
-| **Roadmap** with acceptance criteria | [`FUTURE_UPDATES.md`](FUTURE_UPDATES.md) |
-| **Codebase map and self-study plan** | [`CODEBASE_MAP.md`](CODEBASE_MAP.md), [`STUFF_TO_LEARN/`](STUFF_TO_LEARN/README.md) |
-| **Corrected case studies:** claims now match the evidence | [`USER_STORY_2.md`](USER_STORY_2.md), [`ECOMMERCE_CASE_STUDY.md`](ECOMMERCE_CASE_STUDY.md) |
+| **Codebase** | **80 Java source files** across 5 packages (`submission`, `db`, `gui`, `examples`, `benchmarks`), zero external core frameworks |
+| **Tech Stack** | OpenJDK 26.0.2, JavaFX 21.0.2, JDBC + SQLite (`sqlite-jdbc` 3.45.1), SLF4J 2.0.12, JMH 1.37, Apache Commons Math 3.6.1, HAProxy 3.0.30 |
+| **Routing Policies** | **10 interchangeable strategies** behind `LoadBalancingAlgorithm` (Strategy pattern) |
+| **Desktop Studio** | **4 interactive tabs**: Topology Studio, Fleet Manager (SQLite CRUD), Telemetry & Analytics, Algorithm Arena |
+| **Persistence** | **6-table 3NF SQLite schema** (`sdsim.db`) via DAO pattern, `PreparedStatement`s, and atomic commit/rollback transactions |
+| **Verification** | **807 / 807 automated checks passing**: `UnitTests` (43) + `ExhaustiveSuiteTests` (695) + `ModelInvariantTests` (69), using isolated temporary DBs |
+| **Multi-City Benchmark** | **-22% average latency** with `Geo-Proximity` (`52.0 ms`, `97.6/100` score) vs. `Round Robin` (`67.1 ms`) across 4 Indian DCs |
 
 ---
 
-## How accurate is it?
+## Measured Accuracy & Validation Summary
 
-Headline results from [`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md), measured on an AMD Ryzen 5 5625U. Tolerances: throughput ±10%, mean response ±20%, P95/P99 ±30%.
+All validation measurements were taken on an AMD Ryzen 5 5625U (6 physical cores, 12 threads, Fedora Linux, OpenJDK 26.0.2) against tolerances locked before measurement (`Throughput/Utilization: +/-10%`, `Capacity: <=10% optimistic`, `Mean/Median R: +/-20%`, `P95/P99: +/-30%`). Full details and Student-t 95% confidence intervals are in [`SIMULATION_ACCURACY.md`](SIMULATION_ACCURACY.md).
 
-| Area | Result |
-|---|---|
-| CPU queueing on one machine, below ~80% load | **Passes**: throughput within ±1%, mean response time within −9% to −18% |
-| Near saturation | **Fails**: 12–15% optimistic on capacity; response time off by up to 58% |
-| Policy ranking behind real HAProxy (backends with 1, 1, 2 workers) | **Partial**: round robin correctly ranked worst; Least Connections vs P2C not separable |
-| Absolute P99 behind real HAProxy | **Fails**: 41–91% too optimistic (load-dependent demand plus multi-second slowdowns the model can't produce) |
-| Inter-region network latency, cloud SMT gains | **Not validated**: documented estimates |
+| Validation Area | Verdict | Key Measured Numbers |
+|---|---|---|
+| **CPU queueing below ~80% load** (25–125 closed-loop users, raw model) | **Passes** | Throughput within **+/-1.0%** (`-0.5%` to `+1.0%`); mean response time within **-8.6% to -18.2%** |
+| **CPU queueing near saturation** (150–400 users, raw model) | **Fails** | Throughput **+11.7% to +14.6%** optimistic; response time off by up to **-58.4%** at 175 users (real max users at `P95 <= 40 ms`: `175` vs. raw `200`) |
+| **Multi-core validation** (10 replications x 6,000 reqs, 6 threads, 95% CI) | **Mixed** | Throughput **+13.14%** fails (`1408.7 +/- 20.8` real vs. `1593.8 +/- 14.5` sim); Mean (`-11.04%`), P50 (`-16.04%`), P95 (`+0.48%`), P99 (`-4.99%`) pass |
+| **Little's Law verification** (`X = N / (R + Z)`) | **Exact** | Holds within **0.4%** at every point on both real hardware and simulation |
+| **Policy ranking vs. real HAProxy 3.0.30** (uneven `1/1/2`-worker backends, 550 & 700 req/s) | **Partial** | `Round Robin` correctly ranked worst at both loads; `P2C` traffic split within **3 percentage points**; `Least Connections` vs. `P2C` not separable; 2 of 6 pairwise comparisons agree |
+| **Absolute P99 behind real HAProxy** | **Fails** | Simulated P99 **41% to 91% too low** (real hardware showed `+10%` to `+16%` load-dependent service time growth and multi-second thermal throttling episodes) |
+| **SMT gain constant (AMD Zen 3)** | **Wrong for host** | Measured **+1.5%** SMT gain vs. model's **+35%** constant |
+| **Inter-region RTTs & cloud hardware** | **Not verified** | Plausible (`1.2x–1.7x` fiber minimum), used for scenario analysis; AWS `c6i`/`r6i` on-demand prices exact, `m6i` `-1%`, `hpc6id` `-27%` |
 
-Treat absolute latencies as optimistic lower bounds, and network, cloud-hardware and multi-region outputs as scenario analysis. [`FUTURE_UPDATES.md`](FUTURE_UPDATES.md) sets out the plan to close these gaps.
-
----
-
-## Features
-
-1. **Discrete-event engine** ([`Simulation.java`](submission/Simulation.java), [`Event.java`](submission/Event.java))
-   - Priority-queue event loop over four event types: arrival, dispatch, completion, timeout. Deterministic ordering at equal timestamps.
-   - Open workloads (request lists, Poisson traces) and closed-loop users with think time.
-   - Metrics: throughput, mean/min/max and P50/P90/P95/P99 (nearest rank), queue-wait percentiles, per-server utilisation, attempts vs logical success rate, an accounting check.
-
-2. **Failure and reliability model** ([`ReliabilityPolicy.java`](submission/ReliabilityPolicy.java), [`RequestStatus.java`](submission/RequestStatus.java))
-   - **Queue full** (`DROPPED_BACKLOG_FULL`, HTTP 429), **out of memory** (`DROPPED_RAM_OVERLOAD`, 503), **random application failure** (`FAILED`, 500).
-   - **Client timeout** (`DROPPED_TIMEOUT`, 504): an end-to-end deadline from when the client sent the request, enforced in transit, in the queue, while running, and on the response leg. Work already running finishes as orphaned work.
-   - **Retries** with a fixed backoff after any failure.
-
-3. **Hardware model** ([`Server.java`](submission/Server.java), [`CPU.java`](submission/CPU.java), [`RAM.java`](submission/RAM.java), [`CpuArchitectureProfile.java`](submission/CpuArchitectureProfile.java))
-   - duration = complexity ÷ clock speed × SMT slowdown. `cores` are vCPUs; when more are busy than physical cores, hyperthread siblings slow each other by up to 2/γ (γ = SMT throughput gain).
-   - `Specs.standard(...)` and `new CPU(clock, cores)` assume `cores / 2` physical cores. Use `new CPU(clock, cores, cores)` or a gain of 1.0 for no SMT.
-   - Per-request RAM allocation, finite backlog queues, online/offline status.
-
-4. **AWS and geography** ([`AwsInstanceType.java`](submission/AwsInstanceType.java), [`AwsFleetBuilder.java`](submission/AwsFleetBuilder.java), [`Location.java`](submission/Location.java))
-   - EC2 c6i/m6i/r6i/hpc6id types with vCPUs, RAM, clock and on-demand price. A 6-region hyperscale fleet: 28 instances, 3,584 vCPUs, 9 TiB RAM.
-   - Haversine distance with fiber propagation (`GEODESIC_PROPAGATION`), or documented regional round-trip times (`CALIBRATED_RTT`). Both request and response legs are charged.
-
-5. **Ten routing algorithms** ([`LoadBalancingAlgorithm.java`](submission/LoadBalancingAlgorithm.java))
-   - **Classic:** Round Robin, Weighted Round Robin, Least Connections, Random, Geo-Proximity, Resource-Aware.
-   - **Research-inspired:** P2C with Peak EWMA (Finagle/Linkerd style), Regional Tiered Peak-EWMA P2C, HPX-style Adaptive Work-Stealing, Predictive Latency Gradient.
-   - Add your own by implementing one method; see [`CustomAlgorithmExample.java`](submission/examples/CustomAlgorithmExample.java).
-
-6. **Workloads and configuration** ([`WorkloadTrace.java`](submission/WorkloadTrace.java), [`RequestHelper.java`](submission/RequestHelper.java), [`JsonConfigParser.java`](submission/JsonConfigParser.java))
-   - Transaction mixes calibrated from real CPU kernels, pre-generated traces shared across compared policies, closed-loop user populations.
-   - `config.json` with comments, `count`/`intervalSec` request expansion, and every algorithm addressable by name.
-
-7. **Validation against real systems** ([`validation/`](validation/run_ranking_validation.sh), [`submission/examples/`](submission/examples/))
-   - Real CPU kernels ([`EnterpriseKernels.java`](submission/examples/EnterpriseKernels.java)) with JMH calibration.
-   - A real-thread-pool vs simulation comparison for concurrent users.
-   - Real **HAProxy 3.0** in front of heterogeneous HTTP backends: open-loop load (no coordinated omission), per-process core pinning, shuffled replications, paired comparisons with Bonferroni-adjusted intervals.
-
-8. **Capacity planning** ([`CapacityLoadTester.java`](submission/CapacityLoadTester.java), [`EnterpriseCapacityPlanner.java`](submission/examples/EnterpriseCapacityPlanner.java), [`EcommerceGlobalCapacityPlanner.java`](submission/examples/EcommerceGlobalCapacityPlanner.java))
-   - SMT-aware theoretical ceilings, ramp-up tests, SLA checks, and multi-architecture comparisons with costs.
-
-9. **Real-time multi-threaded engine** ([`ParallelExLoadBalancer.java`](submission/ParallelExLoadBalancer.java))
-   - `CompletableFuture` pipeline with per-server core limits and atomic route-and-reserve. A concurrency demonstration inspired by ParalleX/HPX.
-
-10. **Persistence** ([`submission/db/`](submission/db/))
-    - SQLite via JDBC with the DAO pattern, `PreparedStatement`s, transactions with rollback, and automatic schema migration.
-
-11. **Desktop studio** ([`submission/gui/`](submission/gui/), `./run_gui.sh`)
-    - GNS3-style topology canvas (batch runs use the real engine; live mode is a lightweight estimate), fleet manager with SQLite CRUD, Grafana-style dashboard, benchmark arena.
-    - Appliance temperatures and fan speeds are modelled, not measured.
-
-12. **Tests**
-    - `UnitTests` (43) also runs `ExhaustiveSuiteTests` (695 assertions). `ModelInvariantTests` (56 assertions) includes regression tests for every fixed engine bug.
-    - All suites run against a temporary database.
+**Practical takeaway:** SDSim is reliable for **early architecture screening and coarse policy ranking** (especially below ~80% CPU load, where geography and queue knees dominate). Treat absolute latencies behind real proxies as optimistic lower bounds and confirm shortlisted designs with a real load test.
 
 ---
 
-## Repository layout
+## Capacity-Planning Case Studies
 
-Full file-by-file descriptions are in [`CODEBASE_MAP.md`](CODEBASE_MAP.md).
+### Case 1: 50,000-User Global Launch ([`USER_STORY.md`](USER_STORY.md))
+- **Workload:** 50,000 concurrent users (`Z = 3.5 s`), `14,286 req/s` nominal, `20,000 req/s` surge (+40%), 50% APAC / 25% EU / 25% US, 45,000-request shared trace simulated in **1.4 s**.
+- **Fixed Budget:** `256 vCPUs` (`128 physical cores`), `512 GB RAM` on AWS `c6i` = **`$7,942 / month`** across all three designs.
+
+| Architecture | P50 | Nominal P99 | Surge P99 | SLA (`P99 <= 60 ms`) |
+|---|---|---|---|---|
+| **A:** 4x `c6i.16xlarge` (Mumbai only) | `116.03 ms` | `204.23 ms` | `204.36 ms` | **FAIL** |
+| **B:** 32x `c6i.2xlarge` (Mumbai only) | `116.05 ms` | `204.33 ms` | `204.87 ms` | **FAIL** |
+| **C:** 16x `c6i.4xlarge` (Mumbai / Frankfurt / Oregon) | **`3.73 ms`** | **`11.75 ms`** | **`11.86 ms`** | **PASS (-94% P99)** |
+
+### Case 2: 100,000-Shopper E-Commerce Flash Sale ([`USER_STORY_2.md`](USER_STORY_2.md), [`ECOMMERCE_CASE_STUDY.md`](ECOMMERCE_CASE_STUDY.md))
+- **Workload:** 100,000 shoppers (`Z = 4.0 s`), `25,000 req/s` nominal, `35,000 req/s` surge (+40%), 60% Catalog / 25% Cart / 15% Checkout.
+- **Fixed Budget:** `512 vCPUs` (`256 physical cores`), `1,024 GB RAM` across 5 AWS regions = **`$15,885 / month`**.
+
+| Iteration | P50 (Nom) | P95 (Nom) | Nominal P99 | Surge P99 | SLA (`P99 <= 50 ms`) |
+|---|---|---|---|---|---|
+| **1:** Central Monolith (`us-east-1`) | `86.65 ms` | `171.86 ms` | `177.82 ms` | `177.84 ms` | **FAIL** |
+| **2:** 5-Region Edge + Sync US-East DB Writes | `3.36 ms` | `96.21 ms` | `179.32 ms` | `179.34 ms` | **FAIL** |
+| **3:** 5-Region Edge + Async Ingest + Tiered P2C | **`3.37 ms`** | **`10.34 ms`** | **`11.68 ms`** | **`11.72 ms`** | **PASS** |
+
+*Scope caveat:* In Case 2, cross-region DB write RTT is added post-simulation and async order ingestion assumes zero write-buffer overhead, making Iteration 3 an upper bound on the benefit.
+
+---
+
+## Core Features
+
+1. **Discrete-Event Engine** ([`Simulation.java`](submission/Simulation.java), [`Event.java`](submission/Event.java))
+   - `PriorityQueue<Event>` loop over `REQUEST_ARRIVAL`, `REQUEST_DISPATCH`, `REQUEST_COMPLETION`, and `REQUEST_TIMEOUT` with deterministic tie-breaking (`timestamp -> type -> request.rid`).
+   - Supports open traces (Poisson/uniform/burst) and closed-loop user populations with think time.
+2. **Failure & Reliability Policy** ([`ReliabilityPolicy.java`](submission/ReliabilityPolicy.java), [`RequestStatus.java`](submission/RequestStatus.java))
+   - Models queue-full (`429`), RAM OOM (`503`), random app failure (`500`), end-to-end client deadlines (`504`) from send time through response receipt, and retries with backoff.
+3. **Hardware & Cloud Models** ([`CPU.java`](submission/CPU.java), [`RAM.java`](submission/RAM.java), [`AwsInstanceType.java`](submission/AwsInstanceType.java), [`Location.java`](submission/Location.java))
+   - SMT contention curve (`t = (complexity / clock) * (1 + (2/gamma - 1) * (active - phys)/(cores - phys))`), EC2 `c6i`/`m6i`/`r6i`/`hpc6id` presets, and geodesic or calibrated regional RTTs.
+4. **Ten Routing Algorithms** ([`LoadBalancingAlgorithm.java`](submission/LoadBalancingAlgorithm.java))
+   - **Classic:** `RoundRobin`, `WeightedRoundRobin`, `LeastConnections`, `Random`, `GeoProximity`, `ResourceAware`.
+   - **Research-Inspired:** `PeakEwmaP2C` (Finagle/Linkerd style), `RegionalTieredPeakEwmaP2C` (Anycast + local Peak-EWMA P2C), `HpxAdaptiveStealing`, `PredictiveLatencyGradient`.
+5. **Real-Time Multi-Threaded Engine** ([`ParallelExLoadBalancer.java`](submission/ParallelExLoadBalancer.java))
+   - Three-stage `CompletableFuture` pipeline with per-server fair `Semaphore` core limits and synchronized route-and-reserve.
+6. **Persistence & Desktop Studio** ([`submission/db/`](submission/db/), [`submission/gui/`](submission/gui/))
+   - SQLite DAO layer with `PRAGMA foreign_keys = ON`, `ON DELETE CASCADE`, and atomic transaction rollback; JavaFX 21 studio with drag-and-drop topology canvas, live utilization bars, Fleet Manager, Telemetry charts, and Algorithm Arena.
+
+---
+
+## Repository Layout
 
 ```
-SDSim/
-├── submission/                    # All Java sources (package submission)
-│   ├── Simulation, Event, EventType, LoadBalancer, SimulationStats      # engine
-│   ├── Request, Work, RequestStatus, Server, Specs, CPU, RAM, ...       # model
-│   ├── *Algorithm.java            # 10 routing algorithms + interface
-│   ├── WorkloadTrace, RequestHelper, JsonConfigParser, config.json      # workloads & config
-│   ├── Main, CapacityLoadTester, AwsHyperScaleBenchmark, ParallelExLoadBalancer
-│   ├── UnitTests, ExhaustiveSuiteTests, ModelInvariantTests              # tests
-│   ├── examples/                  # 16 runnable examples and experiments (incl. real-hardware validation)
-│   ├── benchmarks/                # JMH calibration benchmark
-│   ├── db/                        # SQLite persistence (DAO pattern)
-│   └── gui/                       # JavaFX desktop studio
-├── validation/                    # Real HAProxy ranking harness + stored results
-├── reports/                       # Literature review on simulator validation
-├── research_notes/                # Notes behind the review
-├── STUFF_TO_LEARN/                # Self-study plan built on this codebase
-├── lib/                           # Bundled jars (JavaFX, SQLite JDBC, SLF4J, JMH)
-├── CODEBASE_MAP.md                # Guided tour of the code
-├── SIMULATION_ACCURACY.md         # Measured accuracy and verdicts
-├── FUTURE_UPDATES.md              # Roadmap
-├── COMMANDS.md                    # Every compile/run command
-├── TESTING_README.md              # Writing your own experiments
-├── USER_STORY.md, USER_STORY_2.md, ECOMMERCE_CASE_STUDY.md   # Illustrative walkthroughs
-└── run_gui.sh                     # Build and launch the GUI
+SDSIM/
+├── submission/                          # All Java sources (package submission)
+│   ├── Simulation.java, Event.java, LoadBalancer.java, SimulationStats.java
+│   ├── *Algorithm.java                  # 10 routing policies + LoadBalancingAlgorithm interface
+│   ├── Server.java, CPU.java, RAM.java, Specs.java, AwsInstanceType.java, Location.java
+│   ├── WorkloadTrace.java, ReliabilityPolicy.java, JsonConfigParser.java, config.json
+│   ├── Main.java, CapacityLoadTester.java, AwsHyperScaleBenchmark.java, ParallelExLoadBalancer.java
+│   ├── UnitTests.java, ExhaustiveSuiteTests.java, ModelInvariantTests.java
+│   ├── db/                              # JDBC + SQLite DAO layer (6-table 3NF schema)
+│   ├── gui/                             # JavaFX 21 Desktop Studio (4 tabs + CSS)
+│   ├── examples/                        # 16 standalone runnable examples & validation experiments
+│   └── benchmarks/                      # JMH micro-benchmark harness
+├── report/                              # LaTeX report sources, TikZ diagrams, screenshots, PDF & PPTX
+│   ├── SDSim_Project_Report.pdf         # Complete 55-page technical project report
+│   ├── SDSim_Presentation.pptx          # 16-slide summary presentation
+│   └── figures/, diagrams/              # GUI screenshots & TikZ diagrams
+├── validation/                          # Real HAProxy 3.0.30 ranking harness & stored results
+├── reports/ & research_notes/           # Simulator validation literature review
+├── lib/                                 # Bundled jars (JavaFX 21, sqlite-jdbc, SLF4J, JMH)
+├── CODEBASE_MAP.md, COMMANDS.md, TESTING_README.md, FUTURE_UPDATES.md
+├── SIMULATION_ACCURACY.md               # Empirical validation report & verdicts
+├── USER_STORY.md, USER_STORY_2.md, ECOMMERCE_CASE_STUDY.md
+└── run_gui.sh                           # One-shot compile and launch script
 ```
 
-The root-level `Main.java`, `MainCopy.java` and `Unit.java` are the original single-file prototype, kept for reference; they are not part of the build. Most docs also have a copy inside `submission/` for the course submission.
-
 ---
 
-## Examples and experiments (`submission/examples/`)
+## Build & Run
 
-Every script is standalone with its own `main()`. Run with `java -cp "bin:lib/*:lib/javafx/*" submission.examples.<Name>`.
+**Prerequisites:** JDK 21+ (tested on OpenJDK 26.0.2). Linux is the primary target (bundled JavaFX natives in `lib/javafx/` are for Linux).
 
-| Script | What it shows |
-|---|---|
-| [`BasicClusterExample`](submission/examples/BasicClusterExample.java) | The minimum: specs, servers, a workload, a simulation, the report |
-| [`AwsMultiRegionExample`](submission/examples/AwsMultiRegionExample.java) | EC2 presets, cross-region latency, Geo-Proximity vs Least Connections |
-| [`ReliabilityAndTimeoutExample`](submission/examples/ReliabilityAndTimeoutExample.java) | Timeouts, queue overflow, out-of-memory drops, retries |
-| [`CapacityPlanningExample`](submission/examples/CapacityPlanningExample.java) | Ramp-up load test and breaking point |
-| [`ParalleXAsyncExample`](submission/examples/ParalleXAsyncExample.java) | The real-time multi-threaded engine |
-| [`CustomAlgorithmExample`](submission/examples/CustomAlgorithmExample.java) | Writing your own routing algorithm |
-| [`DatabaseIntegrationExample`](submission/examples/DatabaseIntegrationExample.java) | JDBC CRUD and transactions (separate `sdsim_demo.db`) |
-| [`SotaAlgorithmsExperiment`](submission/examples/SotaAlgorithmsExperiment.java) | Research-inspired algorithms across four load regimes |
-| [`EnterpriseCapacityPlanner`](submission/examples/EnterpriseCapacityPlanner.java) | 50,000-user sizing across three architectures, with costs |
-| [`EcommerceGlobalCapacityPlanner`](submission/examples/EcommerceGlobalCapacityPlanner.java) | 100,000-shopper sizing across three iterations (database write penalty is post-processed) |
-| [`ModelValidationExperiment`](submission/examples/ModelValidationExperiment.java) | Calibration, replicated multi-core validation with CIs, SMT sweep, saturation sweep, sensitivity analysis |
-| [`ConcurrentUserCapacityExperiment`](submission/examples/ConcurrentUserCapacityExperiment.java) | Real thread pool vs simulation; maximum users under a P95 SLA |
-| [`HeterogeneousRankingValidation`](submission/examples/HeterogeneousRankingValidation.java) | Real HAProxy policy-ranking test (run via `validation/run_ranking_validation.sh`) |
-| [`HttpEndToEndValidationExperiment`](submission/examples/HttpEndToEndValidationExperiment.java) | Earlier real-HTTP demonstration; not a valid validation (see `SIMULATION_ACCURACY.md` §5.6) |
-| [`SmtEmpiricalMeasurement`](submission/examples/SmtEmpiricalMeasurement.java) | Hyperthreading scaling on your machine |
-| [`WorkloadRealityBenchmark`](submission/examples/WorkloadRealityBenchmark.java) | Physical multi-threaded throughput next to simulated regimes |
-
-More detail on each command: [`COMMANDS.md`](COMMANDS.md). For writing your own experiments: [`TESTING_README.md`](TESTING_README.md).
-
----
-
-## Illustrative walkthroughs
-
-These are hypothetical scenarios built on real program output. Each states what was actually simulated and what wasn't.
-
-- [`USER_STORY.md`](USER_STORY.md): sizing a 50,000-user launch across three 256-vCPU architectures.
-- [`USER_STORY_2.md`](USER_STORY_2.md): sizing a 100,000-shopper promotion across three 512-vCPU architectures, with the real HAProxy comparison (also as [`ECOMMERCE_CASE_STUDY.md`](ECOMMERCE_CASE_STUDY.md)).
-
----
-
-## Build and run
-
-Requirements: JDK 21+ (developed on JDK 26). Linux is the main target, and the bundled JavaFX natives are for Linux.
-
-### Compile everything
+### Compile Everything
 ```bash
 mkdir -p bin
 javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics \
@@ -182,42 +130,34 @@ javac -d bin --module-path lib/javafx --add-modules javafx.controls,javafx.fxml,
 cp submission/gui/scientific_theme.css bin/submission/gui/
 ```
 
-### Desktop studio
+### Launch Desktop Studio
 ```bash
 ./run_gui.sh
 ```
 
-### Command-line menu and benchmarks
+### CLI Menu & Benchmarks
 ```bash
-java -cp "bin:lib/*" submission.Main                    # interactive menu
-java -cp "bin:lib/*" submission.Main --benchmark 300    # compare 7 algorithms
+java -cp "bin:lib/*" submission.Main                          # Interactive 8-mode menu
+java -cp "bin:lib/*" submission.Main --benchmark 300          # Compare 7 algorithms
 java -cp "bin:lib/*" submission.Main --config submission/config.json
-java -cp "bin:lib/*" submission.Main --loadtest         # ramp-up capacity test
-java -Xmx4g -cp "bin:lib/*" submission.Main --aws 100000   # 1M req/s burst on the hyperscale fleet
+java -cp "bin:lib/*" submission.Main --loadtest               # Ramp-up capacity test
+java -Xmx4g -cp "bin:lib/*" submission.Main --aws 100000      # 6-region AWS fleet burst
 ```
 
-### Tests
+### Automated Verification Suites (807 Checks)
 ```bash
-java -cp "bin:lib/*:lib/javafx/*" submission.UnitTests            # 43 + 695 assertions
-java -cp "bin:lib/*:lib/javafx/*" submission.ModelInvariantTests  # invariants + regression tests
+java -cp "bin:lib/*:lib/javafx/*" submission.UnitTests            # 43 unit + 695 exhaustive assertions
+java -cp "bin:lib/*:lib/javafx/*" submission.ModelInvariantTests  # 69 invariant & regression checks
 ```
 
-### Real-system validation
+### Case Studies & Real-System Validation
 ```bash
-java -cp "bin:lib/*" submission.examples.ConcurrentUserCapacityExperiment   # ~90 s, real thread pool
-java -cp "bin:lib/*" submission.examples.ModelValidationExperiment          # several minutes
-# Real HAProxy ranking test: ~15 min; needs podman or docker, and taskset
+java -cp "bin:lib/*" submission.examples.EnterpriseCapacityPlanner         # Case 1 (50k users)
+java -cp "bin:lib/*" submission.examples.EcommerceGlobalCapacityPlanner    # Case 2 (100k shoppers)
+java -cp "bin:lib/*" submission.examples.ConcurrentUserCapacityExperiment  # Real thread pool vs DES
+java -cp "bin:lib/*" submission.examples.ModelValidationExperiment         # 10-rep multi-core + sensitivity
+# Real HAProxy 3.0.30 ranking test (requires podman/docker + taskset):
 RATES="550 700" REPS=10 REQUESTS=6000 WARMUP=1500 validation/run_ranking_validation.sh
 ```
-Keep the machine otherwise idle during real-hardware runs, and watch temperatures on laptops: sustained all-core load causes thermal throttling.
 
----
-
-## Learning from this codebase
-
-[`STUFF_TO_LEARN/`](STUFF_TO_LEARN/README.md) is a self-study plan that uses SDSim as a practice codebase:
-- script-first exploration;
-- testing, including re-finding the fixed bugs yourself;
-- core engineering skills;
-- performance and benchmarking;
-- a path into systems programming (C++/Rust, lock-free concurrency, epoll servers, HPC and HFT topics).
+Full command reference: [`COMMANDS.md`](COMMANDS.md). Custom experiment guide: [`TESTING_README.md`](TESTING_README.md).

@@ -11,3 +11,13 @@ submission/benchmarks/submission/
 
 # LaTeX build logs for the project report
 report/*.log
+
+# Personal study notes, scratch files & course template
+STUFF_TO_LEARN/
+notes.txt
+test.txt
+thoughts_ideas.txt
+todo.txt
+Java Project Report Format.pdf
+MainCopy.java
+
